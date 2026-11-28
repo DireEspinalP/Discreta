@@ -135,19 +135,11 @@
             </label>
             <input type="file" id="input-custom-map" accept="image/*" style="display:none;" />
           </div>
-          <div class="tool-group" id="map-controls" title="Mover y escalar el mapa de forma independiente al croquis">
-            <button id="btn-map-left" class="btn-sm icon-btn" title="Mover mapa a la izquierda (Shift+←)"><span
-                class="material-icons">arrow_left</span></button>
-            <button id="btn-map-right" class="btn-sm icon-btn" title="Mover mapa a la derecha (Shift+→)"><span
-                class="material-icons">arrow_right</span></button>
-            <button id="btn-map-up" class="btn-sm icon-btn" title="Mover mapa arriba"><span
-                class="material-icons">arrow_upward</span></button>
-            <button id="btn-map-down" class="btn-sm icon-btn" title="Mover mapa abajo"><span
-                class="material-icons">arrow_downward</span></button>
-            <button id="btn-map-zoom-out" class="btn-sm icon-btn" title="Alejar mapa ( [ / Shift+rueda )"><span
-                class="material-icons">zoom_out</span></button>
-            <button id="btn-map-zoom-in" class="btn-sm icon-btn" title="Acercar mapa ( ] / Shift+rueda )"><span
-                class="material-icons">zoom_in</span></button>
+          <div class="tool-group" id="map-controls" title="Alinea el mapa de fondo sin mover el grafo">
+            <button id="btn-map-edit" class="btn-sm" aria-pressed="false"
+              title="Edit Map: arrastra para mover el mapa, rueda para acercar/alejar (el grafo queda congelado)">
+              <span class="material-icons">edit</span> Edit Map
+            </button>
             <button id="btn-map-reset" class="btn-sm icon-btn" title="Restaurar mapa UNI y su posición original"><span
                 class="material-icons">restart_alt</span></button>
           </div>
@@ -162,14 +154,21 @@
         </div>
 
         <div class="panel-body">
-          <!-- Coloración territorial de X -->
+          <!-- Coloración territorial de X y coloración inicial de G₀ -->
           <div class="config-card">
             <h3>COLORACIÓN</h3>
-            <div class="form-field">
-              <label for="select-territory-color">Coloración de X</label>
-              <select id="select-territory-color"></select>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="select-territory-color">Coloración de X</label>
+                <select id="select-territory-color"></select>
+                <div id="pole-pickers" class="pole-pickers"></div>
+              </div>
+              <div class="form-field">
+                <label for="select-g0-color">Coloración inicial de G₀</label>
+                <select id="select-g0-color"></select>
+                <div id="g0-pole-pickers" class="pole-pickers"></div>
+              </div>
             </div>
-            <div id="pole-pickers" class="pole-pickers"></div>
           </div>
 
           <!-- Parámetros Matemáticos -->
@@ -197,7 +196,7 @@
                   <span>Sesgo territorial α</span>
                   <strong id="lbl-alpha" class="mono-num">1.00</strong>
                 </label>
-                <input type="range" id="range-alpha" min="0.0" max="5.0" step="0.1" value="1.0" />
+                <input type="range" id="range-alpha" min="0.0" max="20.0" step="0.1" value="1.0" />
               </div>
 
               <div class="form-field">

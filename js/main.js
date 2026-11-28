@@ -40,10 +40,14 @@ const rangeMapOpacity = document.getElementById('range-map-opacity');
 const selectMapPreset = document.getElementById('select-map-preset');
 const optionCustomMap = document.getElementById('option-custom-map');
 const inputCustomMap = document.getElementById('input-custom-map');
+const btnMapEdit = document.getElementById('btn-map-edit');
+const btnMapReset = document.getElementById('btn-map-reset');
 const editorCountsBadge = document.getElementById('editor-counts-badge');
 
 const selectTerritoryColor = document.getElementById('select-territory-color');
 const polePickersEl = document.getElementById('pole-pickers');
+const selectG0Color = document.getElementById('select-g0-color');
+const g0PolePickersEl = document.getElementById('g0-pole-pickers');
 const rangePlaybackSpeed = document.getElementById('range-playback-speed');
 const lblPlaybackSpeed = document.getElementById('lbl-playback-speed');
 const rangeNumColors = document.getElementById('range-num-colors');
@@ -132,7 +136,7 @@ function presetLabel(key) {
   const simple = key.match(/^([CKWP])_(\d+)$/);
   if (simple) return `${simple[1]}${sub(simple[2])}`;
   const legacy = {
-    c6_uni: 'Ciclo C₆ (UNI)',
+    c6_uni: 'C₆ (default)',
     p6: 'Camino P₆',
     grid2x3: 'Gr_{2,3}',
     wheel6: 'Rueda W₆',
@@ -148,8 +152,8 @@ function suggestPresetKey(prevKey, m) {
   }
   const type = prevKey.toUpperCase().startsWith('W') || prevKey === 'wheel6' ? 'W'
     : prevKey.toUpperCase().startsWith('P') ? 'P'
-    : prevKey.toUpperCase().startsWith('K') ? 'K'
-    : 'C';
+      : prevKey.toUpperCase().startsWith('K') ? 'K'
+        : 'C';
   return `${type}_${m}`;
 }
 
@@ -166,6 +170,7 @@ const G0_PRESET_TYPES = {
 function switchMode(mode) {
   if (mode === 'editor') {
     playbackStore.pause();
+    exitMapEdit();
     viewEditor.classList.add('active');
     viewSim.classList.remove('active');
     btnModeEditor.classList.add('active');
@@ -231,7 +236,18 @@ const TOOL_HINTS = {
 };
 
 function updateEditorHint() {
-  editorHint.textContent = TOOL_HINTS[activeLayer][editorCanvas.activeTool] || '';
+  editorHint.textContent = editorCanvas.mapEditMode
+    ? 'Edit Map activo · arrastra para mover el mapa · rueda para acercar/alejar · el grafo está congelado y semitransparente.'
+    : TOOL_HINTS[activeLayer][editorCanvas.activeTool] || '';
+}
+
+/** Sale del modo de edición de mapa y restaura las interacciones del grafo. */
+function exitMapEdit() {
+  if (!editorCanvas.mapEditMode) return;
+  editorCanvas.setMapEditMode(false);
+  btnMapEdit.classList.remove('btn-active');
+  btnMapEdit.setAttribute('aria-pressed', 'false');
+  updateEditorHint();
 }
 
 function renderColorSwatches(numColors) {
@@ -253,7 +269,111 @@ function renderColorSwatches(numColors) {
 let lastXM = null;
 let lastGN = null;
 let lastColorCount = null;
-let lastPoleType = null;
+let lastG0ColorCount = null;
+let openColorDropdown = null;
+
+const poleState = { x: { key: null }, g0: { key: null } };
+
+function closeColorDropdown() {
+  if (!openColorDropdown) return;
+  openColorDropdown.querySelector('.color-dropdown-menu').hidden = true;
+  openColorDropdown.classList.remove('open');
+  openColorDropdown = null;
+}
+
+// Cierre limpio al hacer clic fuera de cualquier selector de polos.
+document.addEventListener('pointerdown', (event) => {
+  if (openColorDropdown && !openColorDropdown.contains(event.target)) closeColorDropdown();
+});
+
+/** Selector personalizado: Cₙ + cuadrado de color + chevron (Cₙ [■] ▽). */
+function createColorDropdown(numColors, selected, onChange, label) {
+  const root = document.createElement('div');
+  root.className = 'color-dropdown';
+  root.dataset.value = String(selected);
+  root.setAttribute('role', 'listbox');
+  root.setAttribute('aria-label', label);
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'color-dropdown-trigger';
+
+  const menu = document.createElement('div');
+  menu.className = 'color-dropdown-menu';
+  menu.hidden = true;
+
+  const optionHtml = (i) => {
+    const col = COLOR_PALETTE[i];
+    return `<span class="color-id">${col.short}</span>` +
+      `<span class="color-swatch" style="background:${col.hex}"></span>` +
+      '<span class="dropdown-chevron">▽</span>';
+  };
+
+  const refreshTrigger = () => {
+    trigger.innerHTML = optionHtml(Number(root.dataset.value));
+  };
+
+  for (let i = 0; i < numColors; i++) {
+    const opt = document.createElement('button');
+    opt.type = 'button';
+    opt.className = 'color-dropdown-option';
+    opt.dataset.value = String(i);
+    opt.innerHTML = optionHtml(i);
+    opt.classList.toggle('selected', i === Number(root.dataset.value));
+    opt.addEventListener('click', (event) => {
+      event.stopPropagation();
+      root.dataset.value = String(i);
+      menu.querySelectorAll('.color-dropdown-option').forEach((o) => o.classList.remove('selected'));
+      opt.classList.add('selected');
+      refreshTrigger();
+      closeColorDropdown();
+      onChange(i);
+    });
+    menu.appendChild(opt);
+  }
+
+  trigger.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const shouldOpen = menu.hidden;
+    closeColorDropdown();
+    if (!shouldOpen) return;
+    menu.hidden = false;
+    root.classList.add('open');
+    openColorDropdown = root;
+  });
+
+  root.appendChild(trigger);
+  root.appendChild(menu);
+  refreshTrigger();
+  return root;
+}
+
+/** Construye los selectores de polos (2 para bipolar, 3 para tripolar). */
+function renderPolePickers(container, state, type, numColors, onChange) {
+  const count = type === 'bipolar' ? 2 : type === 'tripolar' ? 3 : 0;
+  const key = `${type}|${numColors}`;
+  if (state.key === key && container.childElementCount) return;
+  state.key = key;
+  container.innerHTML = '';
+  if (!count) return;
+
+  const apply = () => {
+    const poles = [...container.querySelectorAll('.color-dropdown')].map((d) => Number(d.dataset.value));
+    onChange(poles);
+  };
+
+  for (let k = 0; k < count; k++) {
+    const wrap = document.createElement('div');
+    wrap.className = 'pole-picker';
+    const label = document.createElement('span');
+    label.textContent = `Polo ${k + 1}`;
+    wrap.appendChild(label);
+    wrap.appendChild(
+      createColorDropdown(numColors, (k + 1) % numColors, apply, `Color del polo ${k + 1}`)
+    );
+    container.appendChild(wrap);
+  }
+}
 
 function renderXPresets(config) {
   const m = config.croquis.vertices.length;
@@ -273,10 +393,10 @@ function renderG0Presets(config) {
   const n = config.initialGraph.nodes.length;
   const m = config.croquis.vertices.length;
   if (lastGN === n && selectG0Preset.options.length) return;
-  const keys = [`C_${n}`, `K_${n}`, `P_${n}`, 'cycle', 'empty', 'star', 'sameAsX'];
+  const keys = ['empty', `C_${n}`, `K_${n}`, `P_${n}`, 'star', 'sameAsX']; // 'cycle'
   const prev = selectG0Preset.value || `K_${n}`;
   if (!keys.includes(prev)) keys.unshift(prev);
-  const g0Labels = { empty: 'Vacío (sin aristas)', star: 'Estrella K₁,ₙ₋₁', cycle: 'Ciclo Cₙ', path: 'Camino Pₙ', sameAsX: 'Igual a aristas de X' };
+  const g0Labels = { empty: 'Sin aristas', star: 'K₁,ₙ₋₁ (estrella)', sameAsX: 'X (identidad)' }; //cycle: 'Ciclo Cₙ', path: 'Camino Pₙ'
   selectG0Preset.innerHTML = keys
     .map((k) => `<option value="${k}">${g0Labels[k] || presetLabel(k) || k}</option>`)
     .join('');
@@ -285,54 +405,35 @@ function renderG0Presets(config) {
   lastGN = n;
 }
 
+function coloringOptions(num, includeMatchX = false) {
+  const labels = [];
+  for (let i = 0; i < num; i++) {
+    labels.push(`<option value="unanimous_${i}">Unánime C${sub(i)}${i === 0 ? ' (Neutro)' : ''}</option>`);
+  }
+  labels.push(`<option value="bipolar"${num < 2 ? ' disabled' : ''}>Bipolar</option>`);
+  labels.push(`<option value="tripolar"${num < 3 ? ' disabled' : ''}>Tripolar</option>`);
+  labels.push('<option value="alternate">Alternada C₀…C_c</option>');
+  if (includeMatchX) labels.push('<option value="matchX">Igual a X</option>');
+  return labels.join('');
+}
+
 function renderTerritoryOptions(config) {
   const num = config.params.numColors;
   if (lastColorCount !== num || selectTerritoryColor.options.length === 0) {
-    const labels = [];
-    for (let i = 0; i < num; i++) {
-      labels.push(`<option value="unanimous_${i}">Unánime C${sub(i)}${i === 0 ? ' (Neutro)' : ''}</option>`);
-    }
-    labels.push(`<option value="bipolar"${num < 2 ? ' disabled' : ''}>Bipolar</option>`);
-    labels.push(`<option value="tripolar"${num < 3 ? ' disabled' : ''}>Tripolar</option>`);
-    labels.push('<option value="alternate">Alternada C₀…C_c</option>');
-    selectTerritoryColor.innerHTML = labels.join('');
+    selectTerritoryColor.innerHTML = coloringOptions(num);
     lastColorCount = num;
   }
-  renderPolePickers(num);
-}
-
-function renderPolePickers(numColors) {
-  const type = selectTerritoryColor.value;
-  const count = type === 'bipolar' ? 2 : type === 'tripolar' ? 3 : 0;
-  const key = `${type}|${numColors}`;
-  if (lastPoleType === key) return;
-  lastPoleType = key;
-  polePickersEl.innerHTML = '';
-  if (!count) return;
-  for (let k = 0; k < count; k++) {
-    const wrap = document.createElement('div');
-    wrap.className = 'pole-picker';
-    const label = document.createElement('span');
-    label.textContent = `Polo ${k + 1}`;
-    const select = document.createElement('select');
-    select.className = 'pole-select';
-    select.dataset.pole = String(k);
-    for (let i = 0; i < numColors; i++) {
-      const opt = document.createElement('option');
-      opt.value = String(i);
-      opt.textContent = COLOR_PALETTE[i].name;
-      opt.selected = i === k + 1;
-      select.appendChild(opt);
-    }
-    wrap.appendChild(label);
-    wrap.appendChild(select);
-    polePickersEl.appendChild(wrap);
+  if (lastG0ColorCount !== num || selectG0Color.options.length === 0) {
+    selectG0Color.innerHTML = coloringOptions(num, true);
+    lastG0ColorCount = num;
   }
-}
 
-function applyTerritoryColoring() {
-  const poles = [...polePickersEl.querySelectorAll('.pole-select')].map((s) => Number(s.value));
-  configStore.applyTerritoryColoring(selectTerritoryColor.value, poles);
+  renderPolePickers(polePickersEl, poleState.x, selectTerritoryColor.value, num, (poles) =>
+    configStore.applyTerritoryColoring(selectTerritoryColor.value, poles)
+  );
+  renderPolePickers(g0PolePickersEl, poleState.g0, selectG0Color.value, num, (poles) =>
+    configStore.applyGraphColoring(selectG0Color.value, poles)
+  );
 }
 
 function renderEditorUI(config) {
@@ -363,6 +464,7 @@ function renderEditorUI(config) {
   selectMapPreset.value = config.ui.mapPreset || 'uni';
   optionCustomMap.hidden = !config.ui.customMapDataUrl;
   chkMapBg.checked = config.ui.showMapBg;
+  btnMapEdit.classList.toggle('btn-active', editorCanvas.mapEditMode);
   if (document.activeElement !== rangeMapOpacity) rangeMapOpacity.value = config.ui.mapOpacity;
 
   editorCanvas.render();
@@ -402,6 +504,7 @@ configStore.subscribe(renderEditorUI);
 // --- Editor: eventos -----------------------------------------------------
 function setActiveLayer(layer) {
   activeLayer = layer;
+  exitMapEdit();
   croquisControls.hidden = layer !== 'croquis';
   graphControls.hidden = layer !== 'graph';
   btnLayerCroquis.classList.toggle('active', layer === 'croquis');
@@ -462,8 +565,12 @@ btnRedo.addEventListener('click', () => {
   configStore.redo();
 });
 
-selectTerritoryColor.addEventListener('change', applyTerritoryColoring);
-polePickersEl.addEventListener('change', applyTerritoryColoring);
+selectTerritoryColor.addEventListener('change', () =>
+  configStore.applyTerritoryColoring(selectTerritoryColor.value, [])
+);
+selectG0Color.addEventListener('change', () =>
+  configStore.applyGraphColoring(selectG0Color.value, [])
+);
 
 inputCustomMap.addEventListener('change', (e) => {
   const file = e.target.files?.[0];
@@ -487,13 +594,15 @@ selectMapPreset.addEventListener('change', (e) => {
   if (value !== 'custom') configStore.setUiOption('customMapDataUrl', null);
 });
 
-document.getElementById('btn-map-left').addEventListener('click', () => editorCanvas.panMapBy(-18, 0));
-document.getElementById('btn-map-right').addEventListener('click', () => editorCanvas.panMapBy(18, 0));
-document.getElementById('btn-map-up').addEventListener('click', () => editorCanvas.panMapBy(0, -18));
-document.getElementById('btn-map-down').addEventListener('click', () => editorCanvas.panMapBy(0, 18));
-document.getElementById('btn-map-zoom-in').addEventListener('click', () => editorCanvas.zoomMap(1.15));
-document.getElementById('btn-map-zoom-out').addEventListener('click', () => editorCanvas.zoomMap(1 / 1.15));
-document.getElementById('btn-map-reset').addEventListener('click', () => {
+btnMapEdit.addEventListener('click', () => {
+  const enabled = !editorCanvas.mapEditMode;
+  editorCanvas.setMapEditMode(enabled);
+  btnMapEdit.classList.toggle('btn-active', enabled);
+  btnMapEdit.setAttribute('aria-pressed', String(enabled));
+  updateEditorHint();
+});
+
+btnMapReset.addEventListener('click', () => {
   configStore.setUiOption('mapPreset', 'uni');
   configStore.setUiOption('customMapDataUrl', null);
   configStore.setUiOption('showMapBg', true);
@@ -517,7 +626,9 @@ rangePlaybackSpeed.addEventListener('input', (e) =>
 );
 rangeNumColors.addEventListener('input', (e) => configStore.setParam('numColors', Number(e.target.value)));
 rangeK.addEventListener('input', (e) => configStore.setParam('k', Number(e.target.value)));
-rangeAlpha.addEventListener('input', (e) => configStore.setParam('alpha', Number(e.target.value)));
+rangeAlpha.addEventListener('input', (e) =>
+  configStore.setParam('alpha', Math.max(0, Math.min(20, Number(e.target.value))))
+);
 inputSteps.addEventListener('change', (e) => {
   const v = Math.max(10, Math.min(2000, Number(e.target.value) || 200));
   e.target.value = v;

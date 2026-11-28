@@ -41,9 +41,12 @@ Barra superior del lienzo: el selector `m` (2–40) cambia el número de vértic
 | Rehacer | `Ctrl + Y`, `Ctrl + Shift + Z` o `Ctrl + X` (botón `redo`) |
 | Mover el grafo (el mapa se queda fijo) | botón central del mouse + arrastre, o `Espacio + arrastre` |
 | Zoom del grafo / restaurar vista | rueda del mouse · `+` / `-` · `0` |
-| Mover el mapa de fondo | `Shift + botón central + arrastre`, `Shift + arrastre` en el vacío, o botones del panel |
-| Zoom del mapa | `Shift + rueda`, `[` / `]`, o botones del panel |
+| Mover el mapa de fondo | botón **Edit Map**: clic izquierdo + arrastre (el grafo queda congelado y semitransparente) |
+| Zoom del mapa | rueda en modo **Edit Map**; en modo normal, `Shift + rueda` o `[` / `]` |
+| Restaurar mapa | botón **Reset** junto a **Edit Map** (vista UNI original) |
 | Reproducir / pausar (modo simulación) | `Espacio` |
 | Avanzar / retroceder un paso (±5 con `Shift`) | `→` / `←` |
+
+La tarjeta **COLORACIÓN** tiene dos columnas independientes: **Coloración de X** y **Coloración inicial de G₀**. Ambas ofrecen *Unánime Cᵢ*, *Bipolar* (2 polos), *Tripolar* (3 polos) y *Alternada C₀…C_c*; G₀ añade además *Igual a X*, que copia en cada `vᵢ` el color territorial de la posición `p₀(vᵢ)`. Los selectores de polos son desplegables propios con el identificador `Cₙ`, un cuadrado del color y un chevron (`Cₙ [■] ▽`); se cierran al hacer clic fuera y aplican el color de inmediato. El parámetro `Sesgo territorial α` admite valores de `0.0` a `20.0` (paso `0.1`).
 
 Las colisiones de etiquetas **no se bloquean mientras se edita** (se resaltan en rojo), pero impiden generar la trayectoria hasta que se resuelvan. Las hipótesis teóricas del Teorema 1 incumplidas se muestran como advertencias y **no impiden** simular. Con velocidad `0 pasos/s` no hay reproducción automática: se navega paso a paso con los botones, la barra o el teclado.

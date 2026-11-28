@@ -241,6 +241,28 @@ function cleanLabel(raw, prefix) {
   return /^\d+$/.test(s) ? `${prefix}${s}` : s;
 }
 
+/** Polos válidos y distintos para bipolar (2) / tripolar (3). */
+function resolvePoleColors(type, poleColors, numColors) {
+  const count = type === 'bipolar' ? 2 : type === 'tripolar' ? 3 : 0;
+  if (!count) return { count: 0, poles: [] };
+
+  const seen = new Set();
+  const poles = (poleColors || [])
+    .map(Number)
+    .filter((c) => Number.isInteger(c) && c >= 0 && c < numColors)
+    .filter((c) => !seen.has(c) && seen.add(c))
+    .slice(0, count);
+
+  // Completa con colores aún no usados si faltan polos válidos.
+  for (let c = 0; c < numColors && poles.length < count; c++) {
+    if (!seen.has(c)) {
+      poles.push(c);
+      seen.add(c);
+    }
+  }
+  return { count, poles };
+}
+
 export class ConfigStore {
   constructor() {
     this.config = createPresetConfig('c6_uni');
@@ -640,15 +662,21 @@ export class ConfigStore {
     this.applyGraphTopology(type);
   }
 
-  applyGraphColoring(type) {
+  /** Coloración inicial de G₀: mismas opciones que X, más "Igual a X" (matchX). */
+  applyGraphColoring(type, poleColors = []) {
     const cCount = this.config.params.numColors;
     const vxMap = new Map(this.config.croquis.vertices.map((v) => [v.id, v]));
+    const unanimous = type.match(/^unanimous_(\d+)$/);
+    const legacyUnanimous = type.match(/^all(\d+)$/); // retrocompatibilidad
+    const { count, poles } = resolvePoleColors(type, poleColors, cCount);
+
     this._checkpoint();
     this.config.initialGraph.nodes.forEach((nd, i) => {
-      if (type === 'all0') nd.color = 0;
-      else if (type === 'all1') nd.color = Math.min(1, cCount - 1);
+      if (unanimous) nd.color = Number(unanimous[1]) % cCount;
+      else if (legacyUnanimous) nd.color = Number(legacyUnanimous[1]) % cCount;
       else if (type === 'alternate') nd.color = i % cCount;
-      else if (type === 'matchX') {
+      else if (type === 'bipolar' || type === 'tripolar') nd.color = poles[i % count];
+      else if (type === 'matchX' || type === 'sameAsX') {
         const vx = vxMap.get(nd.posId);
         nd.color = vx ? vx.territoryColor : 0;
       }
@@ -669,20 +697,7 @@ export class ConfigStore {
     } else if (type === 'alternate') {
       verts.forEach((vx, i) => (vx.territoryColor = i % num));
     } else if (type === 'bipolar' || type === 'tripolar') {
-      const count = type === 'bipolar' ? 2 : 3;
-      const seenPoles = new Set();
-      const poles = (poleColors || [])
-        .map(Number)
-        .filter((c) => c >= 0 && c < num)
-        .filter((c) => !seenPoles.has(c) && seenPoles.add(c))
-        .slice(0, count);
-      // Completa con colores distintos si no hay suficientes polos válidos.
-      for (let c = 0; c < num && poles.length < count; c++) {
-        if (!seenPoles.has(c)) {
-          poles.push(c);
-          seenPoles.add(c);
-        }
-      }
+      const { count, poles } = resolvePoleColors(type, poleColors, num);
       verts.forEach((vx, i) => (vx.territoryColor = poles[i % count]));
     }
     this.notify();

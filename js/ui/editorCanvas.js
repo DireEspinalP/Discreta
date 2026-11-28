@@ -54,6 +54,9 @@ export class EditorCanvas {
 
     this.view = { x: 0, y: 0, scale: 1 };
 
+    // Modo "Edit Map": arrastre/rueda mueven y escalan solo el mapa de fondo.
+    this.mapEditMode = false;
+
     this._bindSvgEvents();
     this._bindKeyboard();
   }
@@ -72,6 +75,21 @@ export class EditorCanvas {
   setTool(tool) {
     this.activeTool = tool;
     this.edgeStartId = null;
+    this.render();
+  }
+
+  /** Activa/desactiva el modo de alineación del mapa (grafo congelado). */
+  setMapEditMode(enabled) {
+    this.mapEditMode = !!enabled;
+    this.commitLabelEdit(true);
+    this.store.endBatch();
+    this.edgeStartId = null;
+    this.draggingId = null;
+    this.altDrag = null;
+    this.pan = null;
+    this.spaceHeld = false;
+    this._clearSelection();
+    this.svg.style.cursor = this.mapEditMode ? 'grab' : '';
     this.render();
   }
 
@@ -170,6 +188,16 @@ export class EditorCanvas {
       const kind = target?.dataset.kind;
       const id = target ? Number(target.dataset.id) : null;
       const pt = this._svgPoint(evt);
+
+      // Edit Map: cualquier clic arrastra el mapa; el grafo no recibe eventos.
+      if (this.mapEditMode) {
+        evt.preventDefault();
+        this.commitLabelEdit(true);
+        this.store.beginBatch();
+        this.pan = { mode: 'map', start: pt, orig: this.getMapTransform() };
+        this.svg.style.cursor = 'grabbing';
+        return;
+      }
 
       // Pan con botón central (rueda) / Espacio + arrastre.
       if (evt.button === 1 || (this.spaceHeld && evt.button === 0)) {
@@ -282,6 +310,7 @@ export class EditorCanvas {
       if (this.pan) {
         if (this.pan.mode === 'map') this.store.endBatch();
         this.pan = null;
+        if (this.mapEditMode) this.svg.style.cursor = 'grab';
       }
 
       if (this.altDrag) {
@@ -329,7 +358,7 @@ export class EditorCanvas {
         evt.preventDefault();
         const factor = Math.exp(-evt.deltaY * 0.0015);
         const pt = this._svgPoint(evt);
-        if (evt.shiftKey) this.zoomMap(factor, pt);
+        if (this.mapEditMode || evt.shiftKey) this.zoomMap(factor, pt);
         else this.zoomGraph(factor, pt);
       },
       { passive: false }
@@ -443,6 +472,7 @@ export class EditorCanvas {
   _bindKeyboard() {
     window.addEventListener('keydown', (evt) => {
       if (!this._isEditorActive() || isEditableTarget(evt.target)) return;
+      if (this.mapEditMode) return; // Modo mapa: atajos del grafo suspendidos.
       if (evt.ctrlKey || evt.metaKey) return; // Undo/Redo lo gestiona main.js
 
       if (evt.code === 'Space') {
@@ -563,7 +593,7 @@ export class EditorCanvas {
         width: 600,
         height: 460,
         preserveAspectRatio: 'xMidYMid slice',
-        opacity: ui.mapOpacity,
+        opacity: this.mapEditMode ? Math.min(1, ui.mapOpacity + 0.35) : ui.mapOpacity,
         transform: `translate(${mapT.x},${mapT.y}) translate(${MAP_CX},${MAP_CY}) scale(${mapT.scale}) translate(${-MAP_CX},${-MAP_CY})`,
         'pointer-events': 'none',
       });
@@ -573,8 +603,36 @@ export class EditorCanvas {
     // Todo lo demás comparte viewport (pan/zoom del grafo).
     const viewport = el('g', {
       transform: `translate(${this.view.x},${this.view.y}) scale(${this.view.scale})`,
+      opacity: this.mapEditMode ? 0.16 : 1,
+      'pointer-events': this.mapEditMode ? 'none' : 'auto',
     });
     this.svg.appendChild(viewport);
+
+    if (this.mapEditMode) {
+      const badge = el('g', { 'pointer-events': 'none' });
+      badge.appendChild(
+        el('rect', {
+          x: 12,
+          y: 12,
+          width: 226,
+          height: 30,
+          rx: 8,
+          fill: 'rgba(13,15,20,0.9)',
+          stroke: '#38bdf8',
+          'stroke-width': 1,
+        })
+      );
+      const badgeText = el('text', {
+        x: 24,
+        y: 32,
+        fill: '#7dd3fc',
+        'font-size': 13,
+        'font-weight': 700,
+      });
+      badgeText.textContent = 'EDIT MAP · arrastra / rueda';
+      badge.appendChild(badgeText);
+      this.svg.appendChild(badge);
+    }
 
     const vxMap = new Map(croquis.vertices.map((v) => [v.id, v]));
     const dupVertices = duplicateSet(croquis.vertices.map((v) => v.label ?? `x${v.id}`));
