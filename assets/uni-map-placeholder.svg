@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 460" width="600" height="460">
+  <rect width="600" height="460" fill="#14161c"/>
+  <!-- Grid subtle -->
+  <g stroke="#1f2430" stroke-width="1">
+    <path d="M0 46 H600 M0 92 H600 M0 138 H600 M0 184 H600 M0 230 H600 M0 276 H600 M0 322 H600 M0 368 H600 M0 414 H600"/>
+    <path d="M60 0 V460 M120 0 V460 M180 0 V460 M240 0 V460 M300 0 V460 M360 0 V460 M420 0 V460 M480 0 V460 M540 0 V460"/>
+  </g>
+  <!-- Stylized Campus UNI roads & blocks -->
+  <g fill="none" stroke="#2d3343" stroke-width="12" stroke-linecap="round">
+    <path d="M310 10 L310 450"/>
+    <path d="M40 230 L560 230"/>
+    <path d="M90 60 L510 60"/>
+    <path d="M90 400 L510 400"/>
+  </g>
+  <g fill="#1d222e" stroke="#30384b" stroke-width="1.5">
+    <rect x="65" y="85" width="95" height="60" rx="6"/>
+    <rect x="180" y="95" width="100" height="50" rx="6"/>
+    <rect x="340" y="85" width="110" height="65" rx="6"/>
+    <rect x="470" y="95" width="75" height="90" rx="6"/>
+    <rect x="65" y="255" width="110" height="75" rx="6"/>
+    <rect x="195" y="265" width="85" height="80" rx="6"/>
+    <rect x="340" y="255" width="105" height="70" rx="6"/>
+    <rect x="465" y="265" width="80" height="85" rx="6"/>
+    <rect x="235" y="360" width="150" height="45" rx="6"/>
+  </g>
+  <!-- Labels -->
+  <g fill="#4a556e" font-family="Inter, sans-serif" font-size="11" font-weight="600" text-anchor="middle">
+    <text x="112" y="119">FIIS</text>
+    <text x="230" y="124">CTIC-UNI</text>
+    <text x="395" y="122">FIEE</text>
+    <text x="120" y="296">FC - CIENCIAS</text>
+    <text x="237" y="309">LABICER</text>
+    <text x="392" y="294">FIM</text>
+    <text x="310" y="387">BIBLIOTECA CENTRAL</text>
+    <text x="310" y="220" font-size="10" letter-spacing="2" fill="#5b6782">ALAMEDA UNI</text>
+  </g>
+</svg>

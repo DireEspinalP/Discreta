@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador de Redes Espacio-Temporales — VI CIMM-UNI 2026</title>
+
+  <!-- Tipografía legible para proyector -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- KaTeX (fórmulas matemáticas con calidad LaTeX) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+
+  <!-- Apache ECharts (gráficas interactivas con zoom, pan y clic) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+
+  <!-- Estilos modulares -->
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- HEADER GLOBAL -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-badge">UNI</div>
+        <div class="brand-text">
+          <h1>Ergodicidad y Convergencia en Redes Espacio-Temporales</h1>
+          <p>VI CIMM-UNI 2026 · Facultad de Ciencias · Escuela Profesional de Matemática</p>
+        </div>
+      </div>
+
+      <nav class="mode-stepper" aria-label="Flujo de trabajo">
+        <button id="btn-mode-editor" class="mode-step-btn active">1. Configurar Escenario (X, G₀)</button>
+        <span class="mode-arrow">→</span>
+        <button id="btn-mode-sim" class="mode-step-btn">2. Simular y Analizar</button>
+      </nav>
+
+      <div class="header-actions">
+        <button id="btn-generate-run" class="btn-primary">▶ Generar Trayectoria</button>
+      </div>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- VISTA 1: CREACIÓN Y CONFIGURACIÓN                         -->
+    <!-- ========================================================= -->
+    <main id="view-editor" class="view-container active">
+      <!-- Izquierda: Lienzo interactivo -->
+      <section class="panel">
+        <div class="panel-header">
+          <div class="tool-group">
+            <span class="panel-title">Capa activa:</span>
+            <div class="segmented">
+              <button id="btn-layer-croquis" class="active">Croquis X (Mapa)</button>
+              <button id="btn-layer-graph">Grafo Inicial G₀</button>
+            </div>
+          </div>
+          <div class="tool-group">
+            <label for="select-preset" style="font-size:13px; color:var(--text-secondary);">Preset X:</label>
+            <select id="select-preset">
+              <option value="c6_uni">Ciclo C₆ (UNI)</option>
+              <option value="p6">Camino P₆</option>
+              <option value="grid2x3">Grilla 2×3</option>
+              <option value="wheel6">Rueda W₆</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel-body" style="padding:10px;">
+          <div class="canvas-wrapper">
+            <svg id="editor-svg" viewBox="0 0 600 460"></svg>
+            <div id="editor-hint" class="canvas-hint">
+              Modo Croquis X · Herramienta Mover: arrastra vértices xᵢ para acomodar el mapa.
+            </div>
+          </div>
+        </div>
+
+        <div class="toolbar-row">
+          <div class="tool-group" id="editor-tools">
+            <button data-tool="move" class="btn-sm btn-active">✥ Mover</button>
+            <button data-tool="addNode" class="btn-sm">+ Nodo</button>
+            <button data-tool="edge" class="btn-sm">☍ Arista</button>
+            <button data-tool="paint" class="btn-sm">✎ Pintar</button>
+            <button data-tool="delete" class="btn-sm">✕ Borrar</button>
+          </div>
+          <div class="tool-group">
+            <div id="editor-color-swatches" class="color-swatches"></div>
+          </div>
+        </div>
+
+        <div class="toolbar-row" style="background:#10131a;">
+          <div class="tool-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-map-bg" checked />
+              <span>Mapa UNI de fondo</span>
+            </label>
+            <input type="range" id="range-map-opacity" min="0.1" max="0.9" step="0.05" value="0.45" style="width:90px;" />
+          </div>
+          <div class="tool-group">
+            <label for="input-custom-map" class="btn-sm" style="cursor:pointer; background:var(--bg-elevated); border:1px solid var(--border-strong); border-radius:6px; padding:4px 9px; font-size:12px;">
+              Subir mapa propio (.png/.jpg)
+            </label>
+            <input type="file" id="input-custom-map" accept="image/*" style="display:none;" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Derecha: Parámetros, Acciones rápidas y Validación -->
+      <aside class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Configuración Inicial y Parámetros</span>
+          <span id="editor-counts-badge" class="chip mono-num">m = 6 · n = 6</span>
+        </div>
+
+        <div class="panel-body">
+          <!-- Acciones rápidas para G_0 -->
+          <div class="config-card">
+            <h3>Acciones rápidas para G₀</h3>
+            <div class="tool-group">
+              <button id="btn-identity-pos" class="btn-sm btn-active" title="Iguala los nodos de G₀ al croquis X con p₀(vᵢ) = xᵢ">
+                ✓ p₀(vᵢ) = xᵢ (Igual que Croquis)
+              </button>
+            </div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="select-g0-topo">Topología rápida de G₀</label>
+                <select id="select-g0-topo">
+                  <option value="">— Aplicar topología —</option>
+                  <option value="empty">Vacío (sin aristas)</option>
+                  <option value="complete">Completo Kₙ</option>
+                  <option value="star">Estrella K₁,ₙ₋₁</option>
+                  <option value="cycle">Ciclo Cₙ</option>
+                  <option value="sameAsX">Igual a aristas de X</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="select-g0-color">Coloración inicial Cᵢ⁰</label>
+                <select id="select-g0-color">
+                  <option value="">— Aplicar colores —</option>
+                  <option value="alternate">Alternada C₀…C_c</option>
+                  <option value="all0">Unánime C₀ (Neutro)</option>
+                  <option value="all1">Unánime C₁</option>
+                  <option value="matchX">Igual al territorio X</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Parámetros Matemáticos -->
+          <div class="config-card">
+            <h3>Parámetros del Modelo</h3>
+            <div class="form-grid">
+              <div class="form-field">
+                <label>
+                  <span>Colores (c + 1)</span>
+                  <strong id="lbl-num-colors" class="mono-num">3</strong>
+                </label>
+                <input type="range" id="range-num-colors" min="2" max="5" step="1" value="3" />
+              </div>
+
+              <div class="form-field">
+                <label>
+                  <span>Neutralidad k</span>
+                  <strong id="lbl-k" class="mono-num">0.50</strong>
+                </label>
+                <input type="range" id="range-k" min="0.00" max="1.00" step="0.05" value="0.50" />
+              </div>
+
+              <div class="form-field">
+                <label>
+                  <span>Sesgo territorial α</span>
+                  <strong id="lbl-alpha" class="mono-num">1.00</strong>
+                </label>
+                <input type="range" id="range-alpha" min="0.0" max="5.0" step="0.1" value="1.0" />
+              </div>
+
+              <div class="form-field">
+                <label for="input-steps">Iteraciones totales (T)</label>
+                <input type="number" id="input-steps" min="10" max="2000" step="10" value="200" class="mono-num" />
+              </div>
+
+              <div class="form-field">
+                <label for="input-seed">Semilla PRNG</label>
+                <input type="number" id="input-seed" value="2026" class="mono-num" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Validador en tiempo real -->
+          <div class="config-card">
+            <h3>Validación de Hipótesis (Teorema 1)</h3>
+            <div id="validator-list" class="validator-list"></div>
+            <div id="validator-summary" style="font-size:13px; color:var(--text-secondary);"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- VISTA 2: SIMULACIÓN Y ANÁLISIS                            -->
+    <!-- ========================================================= -->
+    <main id="view-simulation" class="view-container">
+      <!-- Izquierda: Visor + Reproductor -->
+      <section class="panel">
+        <div class="panel-header">
+          <div class="status-chips">
+            <span id="sim-step-chip" class="chip mono-num">t = 0 / 200</span>
+            <div class="segmented" title="Alternar entre estado intermedio t⁻ y consolidado t⁺">
+              <button id="btn-subphase-minus">t⁻ Desplazamiento</button>
+              <button id="btn-subphase-plus" class="active">t⁺ Actualización</button>
+            </div>
+            <span id="sim-edges-chip" class="chip mono-num">|E(G)| = 0</span>
+          </div>
+          <div class="segmented">
+            <button id="btn-view-graph" class="active">Grafo G</button>
+            <button id="btn-view-croquis">Croquis X</button>
+          </div>
+        </div>
+
+        <div class="panel-body" style="padding:10px;">
+          <div class="canvas-wrapper">
+            <svg id="sim-svg" viewBox="0 0 600 460"></svg>
+            <div id="sim-canvas-hint" class="canvas-hint">
+              Haz clic sobre cualquier nodo vᵢ para inspeccionar sus pesos wᵢ(v) en el Inspector.
+            </div>
+          </div>
+        </div>
+
+        <!-- Leyenda iconográfica -->
+        <div class="legend-bar">
+          <div id="sim-legend-colors" class="legend-group"></div>
+          <div class="legend-group">
+            <span class="legend-item"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;border:2.5px solid #ef4444;"></span> Territorio X</span>
+            <span class="legend-item"><span style="display:inline-block;width:14px;height:3px;background:#e2e8f0;"></span> Arista G</span>
+            <span class="legend-item"><span style="display:inline-block;width:14px;height:3px;background:#22c55e;"></span> Nueva</span>
+            <span class="legend-item"><span style="display:inline-block;width:14px;height:0;border-top:2px dashed #ef4444;"></span> Eliminada</span>
+          </div>
+        </div>
+
+        <!-- Controles tipo reproductor de video -->
+        <div class="playback-bar">
+          <div class="transport-row">
+            <div class="transport-btns">
+              <button id="btn-first" class="btn-sm" title="Ir al inicio (t = 0)">|◀</button>
+              <button id="btn-back-5" class="btn-sm" title="Retroceder 5 pasos">« -5</button>
+              <button id="btn-back-1" class="btn-sm" title="Retroceder 1 paso">‹ -1</button>
+              <button id="btn-play-pause" class="btn-primary" style="min-width:125px;">▶ Reproducir</button>
+              <button id="btn-fwd-1" class="btn-sm" title="Avanzar 1 paso">+1 ›</button>
+              <button id="btn-fwd-5" class="btn-sm" title="Avanzar 5 pasos">+5 »</button>
+              <button id="btn-last" class="btn-sm" title="Ir al final (t = T)">▶|</button>
+            </div>
+            <button id="btn-extend-100" class="btn-sm" title="Anexar 100 pasos adicionales a la trayectoria">+100 pasos</button>
+          </div>
+
+          <div class="scrubber-row">
+            <span class="mono-num" style="font-size:12px; color:var(--text-muted);">0</span>
+            <input type="range" id="sim-scrubber" min="0" max="200" step="1" value="0" />
+            <span id="lbl-scrubber-max" class="mono-num" style="font-size:12px; color:var(--text-muted);">200</span>
+          </div>
+
+          <div class="options-row">
+            <div class="tool-group">
+              <label for="select-speed">Velocidad:</label>
+              <select id="select-speed" style="padding:4px 8px; font-size:13px;">
+                <option value="0.5">0.5 pasos/s</option>
+                <option value="1">1 paso/s</option>
+                <option value="2" selected>2 pasos/s</option>
+                <option value="5">5 pasos/s</option>
+                <option value="10">10 pasos/s</option>
+              </select>
+            </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-microstep" />
+              <span>Micro-pasos (t⁻ → t⁺)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-show-diff" checked />
+              <span>Mostrar cambios (Diff)</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Derecha: Panel de Análisis con Pestañas -->
+      <aside class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Panel de Análisis</span>
+          <div class="tab-header">
+            <button id="btn-tab-charts" class="tab-btn active">Gráficas de Evolución</button>
+            <button id="btn-tab-inspector" class="tab-btn">Inspector de Paso t</button>
+          </div>
+        </div>
+
+        <!-- Pestaña 1: Gráficas -->
+        <div id="pane-charts" class="tab-pane active">
+          <div class="chart-card">
+            <div class="chart-card-head">
+              <span>Número de aristas a lo largo del tiempo |E(Gₜ)|</span>
+              <span style="font-size:12px; color:var(--text-muted);">Rueda: zoom · Clic: saltar a t</span>
+            </div>
+            <div id="chart-edges" class="chart-box"></div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-card-head">
+              <span>Frecuencia de cada color Cᵢ en Gₜ</span>
+              <span style="font-size:12px; color:var(--text-muted);">Proporción en [0, 1]</span>
+            </div>
+            <div id="chart-colors" class="chart-box"></div>
+          </div>
+
+          <div id="stationary-card" class="stationary-card"></div>
+        </div>
+
+        <!-- Pestaña 2: Inspector -->
+        <div id="pane-inspector" class="tab-pane"></div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
