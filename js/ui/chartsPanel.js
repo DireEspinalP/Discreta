@@ -41,16 +41,39 @@ export class ChartsPanel {
     this.lastTotalSteps = -1;
     this.lastVisibleLength = -1;
     this.lastYMode = null;
+    this._resizeRaf = null;
 
-    window.addEventListener('resize', () => {
-      if (this.edgesChart) this.edgesChart.resize();
-      if (this.colorsChart) this.colorsChart.resize();
+    window.addEventListener('resize', () => this._requestResize());
+    if (typeof ResizeObserver !== 'undefined') {
+      this._resizeObserver = new ResizeObserver(() => this._requestResize());
+      this._resizeObserver.observe(edgesChartEl);
+      this._resizeObserver.observe(colorsChartEl);
+    }
+  }
+
+  /** Resize diferido a RAF para medir el contenedor ya con el layout aplicado. */
+  _requestResize() {
+    if (typeof requestAnimationFrame !== 'function') {
+      this.resize();
+      return;
+    }
+    if (this._resizeRaf !== null) return;
+    this._resizeRaf = requestAnimationFrame(() => {
+      this._resizeRaf = null;
+      this.resize();
     });
   }
 
   resize() {
-    if (this.edgesChart) this.edgesChart.resize();
-    if (this.colorsChart) this.colorsChart.resize();
+    this._resizeChart(this.edgesChart);
+    this._resizeChart(this.colorsChart);
+  }
+
+  _resizeChart(chart) {
+    if (!chart || typeof chart.resize !== 'function') return;
+    const dom = typeof chart.getDom === 'function' ? chart.getDom() : null;
+    if (dom && (dom.clientWidth === 0 || dom.clientHeight === 0)) return;
+    chart.resize();
   }
 
   render(engine, playbackState) {
@@ -120,8 +143,10 @@ export class ChartsPanel {
       this.lastYMode !== mode ||
       this.lastVisibleLength < 0 ||
       series.steps.length < this.lastVisibleLength;
+    let chartCreated = false;
 
     if (!this.edgesChart) {
+      chartCreated = true;
       this.edgesChart = window.echarts.init(this.edgesEl);
       this.edgesChart.getZr().on('click', (params) => {
         const pointInPixel = [params.offsetX, params.offsetY];
@@ -135,6 +160,7 @@ export class ChartsPanel {
     }
 
     if (!this.colorsChart) {
+      chartCreated = true;
       this.colorsChart = window.echarts.init(this.colorsEl);
       this.colorsChart.getZr().on('click', (params) => {
         const pointInPixel = [params.offsetX, params.offsetY];
@@ -154,6 +180,7 @@ export class ChartsPanel {
       lineStyle: { color: '#ef4444', type: 'dashed', width: 2 },
       label: {
         show: true,
+        position: 'insideEndTop',
         formatter: `t=${currentT}`,
         color: '#fff',
         backgroundColor: '#9b1c2e',
@@ -175,17 +202,18 @@ export class ChartsPanel {
         animation: false,
         tooltip: {
           trigger: 'axis',
+          confine: true,
           backgroundColor: '#151821',
           borderColor: '#3c465e',
           textStyle: { color: '#f3f4f6', fontSize: 13 },
         },
-        grid: { top: 24, left: 42, right: 16, bottom: 26 },
+        grid: { top: 18, left: 8, right: 12, bottom: 20, containLabel: true },
         dataZoom: [{ type: 'inside', xAxisIndex: 0 }],
         xAxis: {
           type: 'category',
           data: series.steps,
           axisLine: { lineStyle: { color: '#3c465e' } },
-          axisLabel: { color: '#94a3b8', fontSize: 12 },
+          axisLabel: { color: '#94a3b8', fontSize: 12, hideOverlap: true },
         },
         yAxis: {
           type: 'value',
@@ -228,24 +256,32 @@ export class ChartsPanel {
         animation: false,
         tooltip: {
           trigger: 'axis',
+          confine: true,
           backgroundColor: '#151821',
           borderColor: '#3c465e',
           textStyle: { color: '#f3f4f6', fontSize: 13 },
         },
         legend: {
+          type: 'scroll',
           top: 0,
-          right: 8,
-          textStyle: { color: '#cbd5e1', fontSize: 12 },
-          itemWidth: 14,
+          left: 44,
+          right: 12,
+          itemWidth: 12,
           itemHeight: 8,
+          itemGap: 8,
+          pageIconSize: 10,
+          pageIconColor: '#94a3b8',
+          pageIconInactiveColor: '#3c465e',
+          pageTextStyle: { color: '#94a3b8', fontSize: 11 },
+          textStyle: { color: '#cbd5e1', fontSize: 11, overflow: 'truncate' },
         },
-        grid: { top: 28, left: 42, right: 16, bottom: 26 },
+        grid: { top: 34, left: 8, right: 12, bottom: 20, containLabel: true },
         dataZoom: [{ type: 'inside', xAxisIndex: 0 }],
         xAxis: {
           type: 'category',
           data: series.steps,
           axisLine: { lineStyle: { color: '#3c465e' } },
-          axisLabel: { color: '#94a3b8', fontSize: 12 },
+          axisLabel: { color: '#94a3b8', fontSize: 12, hideOverlap: true },
         },
         yAxis: {
           type: 'value',
@@ -271,6 +307,8 @@ export class ChartsPanel {
         })),
       });
     }
+
+    if (chartCreated) this._requestResize();
   }
 
   _renderFallbackCanvas(container, dataOrMulti, axis, pointCount, currentT, colors, isSingle) {

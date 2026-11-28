@@ -4,7 +4,6 @@ import {
   ESTIMATOR_MODES,
   ESTIMATOR_WINDOWS,
 } from '../math/estimator.js';
-import { mathToHtml } from './katexHelper.js';
 
 const NEUTRAL = '#64748b';
 const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
@@ -116,7 +115,7 @@ export class EstimatorPanel {
 
     this.container.innerHTML = `
       <div class="estimator-head">
-        <span class="estimator-title">Estimación empírica de ${mathToHtml('\\pi^*')}</span>
+        <span class="estimator-title">Estimación empírica de <span class="pi-upright">π</span><sup>*</sup></span>
         <span class="estimator-summary mono-num"></span>
       </div>
       <div class="estimator-controls">

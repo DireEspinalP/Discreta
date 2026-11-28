@@ -29,6 +29,7 @@ const btnGenerateRun = document.getElementById('btn-generate-run');
 // Editor UI
 const editorSvg = document.getElementById('editor-svg');
 const editorHint = document.getElementById('editor-hint');
+const btnEditorHintToggle = document.getElementById('btn-editor-hint-toggle');
 const btnLayerCroquis = document.getElementById('btn-layer-croquis');
 const btnLayerGraph = document.getElementById('btn-layer-graph');
 const croquisControls = document.getElementById('croquis-controls');
@@ -73,6 +74,8 @@ const validatorSummaryEl = document.getElementById('validator-summary');
 
 // Simulación UI
 const simSvg = document.getElementById('sim-svg');
+const simHint = document.getElementById('sim-canvas-hint');
+const btnSimHintToggle = document.getElementById('btn-sim-hint-toggle');
 const simStepChip = document.getElementById('sim-step-chip');
 const simEdgesChip = document.getElementById('sim-edges-chip');
 const simColorsChip = document.getElementById('sim-colors-chip');
@@ -275,6 +278,15 @@ function updateEditorHint() {
   editorHint.textContent = editorCanvas.mapEditMode
     ? 'Edit Map activo · arrastra para mover el mapa · rueda para acercar/alejar · el grafo está congelado y semitransparente.'
     : TOOL_HINTS[activeLayer][editorCanvas.activeTool] || '';
+}
+
+/** Muestra/oculta una pista del lienzo y sincroniza su botón compacto. */
+function setCanvasHint(button, hint, visible) {
+  hint.hidden = !visible;
+  button.textContent = `Pistas: ${visible ? 'ON' : 'OFF'}`;
+  button.setAttribute('aria-pressed', String(visible));
+  button.classList.toggle('btn-active', visible);
+  button.title = visible ? 'Ocultar pistas del lienzo' : 'Mostrar pistas del lienzo';
 }
 
 /** Sale del modo de edición de mapa y restaura las interacciones del grafo. */
@@ -831,6 +843,15 @@ simScrubber.addEventListener('change', () => { isScrubbing = false; });
 selectColorYAxis.addEventListener('change', (e) =>
   playbackStore.set({ colorYAxisMode: e.target.value })
 );
+
+btnEditorHintToggle.addEventListener('click', () =>
+  setCanvasHint(btnEditorHintToggle, editorHint, editorHint.hidden)
+);
+btnSimHintToggle.addEventListener('click', () =>
+  setCanvasHint(btnSimHintToggle, simHint, simHint.hidden)
+);
+setCanvasHint(btnEditorHintToggle, editorHint, !editorHint.hidden);
+setCanvasHint(btnSimHintToggle, simHint, !simHint.hidden);
 
 rangeSimSpeed.addEventListener('input', (e) => playbackStore.setSpeed(Number(e.target.value)));
 chkMicrostep.addEventListener('change', (e) => playbackStore.set({ microStepMode: e.target.checked }));

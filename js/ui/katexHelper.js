@@ -16,6 +16,8 @@ export function mathToHtml(latex, displayMode = false) {
   const clean = latex
     .replace(/\\;/g, ' ')
     .replace(/\\circ/g, '∘')
+    // π explícitamente upright: evita caer en el π itálico de math mode.
+    .replace(/\\mathrm\{\\pi\}/g, 'π')
     .replace(/\\mathrm\{id\}/g, 'id')
     .replace(/\\in/g, '∈')
     .replace(/\\notin/g, '∉')

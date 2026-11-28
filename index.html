@@ -87,6 +87,8 @@
                 class="material-icons">undo</span></button>
             <button id="btn-redo" class="btn-sm icon-btn" title="Rehacer (Ctrl+Y / Ctrl+Shift+Z / Ctrl+X)"
               disabled><span class="material-icons">redo</span></button>
+            <button id="btn-editor-hint-toggle" class="btn-sm hint-toggle btn-active" type="button"
+              aria-controls="editor-hint" aria-pressed="true" title="Ocultar pistas del lienzo">Pistas: ON</button>
           </div>
         </div>
 
@@ -255,6 +257,8 @@
             <button id="btn-view-graph" class="active">Grafo G</button>
             <button id="btn-view-croquis">Croquis X</button>
           </div>
+          <button id="btn-sim-hint-toggle" class="btn-sm hint-toggle btn-active" type="button"
+            aria-controls="sim-canvas-hint" aria-pressed="true" title="Ocultar pistas del lienzo">Pistas: ON</button>
         </div>
 
         <div class="panel-body" style="padding:10px;">
@@ -337,7 +341,7 @@
           <div class="chart-card">
             <div class="chart-card-head">
               <span>Número de aristas a lo largo del tiempo |E(Gₜ)|</span>
-              <span style="font-size:12px; color:var(--text-muted);">Rueda: zoom · Clic: saltar a t</span>
+              <span class="chart-hint">Rueda: zoom · Clic: saltar a t</span>
             </div>
             <div id="chart-edges" class="chart-box"></div>
           </div>
@@ -350,7 +354,7 @@
                 <select id="select-color-y-axis" title="Modo de escala vertical de la gráfica de colores"></select>
               </div>
             </div>
-            <div id="color-y-hint" style="font-size:12px; color:var(--text-muted);">Proporción en [0, 1]</div>
+            <div id="color-y-hint" class="chart-hint">Proporción en [0, 1]</div>
             <div id="chart-colors" class="chart-box"></div>
           </div>
 
