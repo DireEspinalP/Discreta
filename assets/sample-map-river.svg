@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 460" width="600" height="460">
+  <rect width="600" height="460" fill="#111a1d"/>
+  <g fill="#16262a" stroke="#244047" stroke-width="1.5">
+    <path d="M0 0 H600 V150 C450 170 360 120 250 145 C140 170 70 130 0 160 Z"/>
+    <path d="M0 330 C90 305 180 355 290 325 C400 295 490 345 600 320 V460 H0 Z"/>
+  </g>
+  <path d="M-20 180 C110 150 180 235 300 210 C420 185 490 250 620 215"
+        fill="none" stroke="#1e4d5c" stroke-width="58" stroke-linecap="round" opacity="0.85"/>
+  <path d="M-20 180 C110 150 180 235 300 210 C420 185 490 250 620 215"
+        fill="none" stroke="#2b7f96" stroke-width="34" stroke-linecap="round" opacity="0.7"/>
+  <g stroke="#2f5548" stroke-width="10" fill="none" stroke-linecap="round">
+    <path d="M70 70 L150 70 M70 70 L70 130 M470 375 L555 375 M555 375 L555 420"/>
+  </g>
+  <g fill="#27463b">
+    <circle cx="115" cy="100" r="18"/><circle cx="155" cy="105" r="13"/>
+    <circle cx="500" cy="397" r="20"/><circle cx="535" cy="405" r="14"/>
+    <circle cx="330" cy="75" r="16"/><circle cx="370" cy="80" r="12"/>
+  </g>
+  <g stroke="#3a3330" stroke-width="8" fill="none">
+    <path d="M120 280 L230 280 L230 355 L340 355"/>
+    <path d="M410 95 L410 170 L520 170"/>
+  </g>
+  <g fill="#596d76" font-family="Inter, sans-serif" font-size="11" font-weight="600">
+    <text x="120" y="273">Reserva</text>
+    <text x="410" y="88">Mirador</text>
+    <text x="282" y="200" fill="#7ec8dd">Río</text>
+  </g>
+</svg>

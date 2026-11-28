@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,7 +9,12 @@
   <!-- Tipografía legible para proyector -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
+    rel="stylesheet" />
+
+  <!-- Google Material Icons (Undo / Redo y controles del mapa) -->
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
 
   <!-- KaTeX (fórmulas matemáticas con calidad LaTeX) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
@@ -21,6 +27,7 @@
   <link rel="stylesheet" href="css/theme.css" />
   <link rel="stylesheet" href="css/layout.css" />
 </head>
+
 <body>
   <div class="app-shell">
     <!-- HEADER GLOBAL -->
@@ -58,14 +65,28 @@
               <button id="btn-layer-graph">Grafo Inicial G₀</button>
             </div>
           </div>
-          <div class="tool-group">
+          <div class="tool-group" id="croquis-controls">
+            <label for="input-m" style="font-size:13px; color:var(--text-secondary);">m</label>
+            <input type="number" id="input-m" min="2" max="40" step="1" value="6" class="mono-num" style="width:62px;"
+              title="Número de vértices de X" />
             <label for="select-preset" style="font-size:13px; color:var(--text-secondary);">Preset X:</label>
-            <select id="select-preset">
-              <option value="c6_uni">Ciclo C₆ (UNI)</option>
-              <option value="p6">Camino P₆</option>
-              <option value="grid2x3">Grilla 2×3</option>
-              <option value="wheel6">Rueda W₆</option>
-            </select>
+            <select id="select-preset"></select>
+          </div>
+          <div class="tool-group" id="graph-controls" hidden>
+            <label for="input-n" style="font-size:13px; color:var(--text-secondary);">n</label>
+            <input type="number" id="input-n" min="1" max="6" step="1" value="6" class="mono-num" style="width:62px;"
+              title="Número de nodos de G₀ (1 ≤ n ≤ m)" />
+            <label for="select-g0-preset" style="font-size:13px; color:var(--text-secondary);">Preset G₀:</label>
+            <select id="select-g0-preset"></select>
+            <button id="btn-sync-labels" class="btn-sm"
+              title="Renombra las etiquetas vᵢ para que coincidan con las xᵢ de su posición (no mueve los nodos)">p₀(vᵢ)
+              = xᵢ</button>
+          </div>
+          <div class="tool-group">
+            <button id="btn-undo" class="btn-sm icon-btn" title="Deshacer (Ctrl+Z)" disabled><span
+                class="material-icons">undo</span></button>
+            <button id="btn-redo" class="btn-sm icon-btn" title="Rehacer (Ctrl+Y / Ctrl+Shift+Z / Ctrl+X)"
+              disabled><span class="material-icons">redo</span></button>
           </div>
         </div>
 
@@ -95,15 +116,40 @@
           <div class="tool-group">
             <label class="checkbox-label">
               <input type="checkbox" id="chk-map-bg" checked />
-              <span>Mapa UNI de fondo</span>
+              <span>Mapa de fondo</span>
             </label>
-            <input type="range" id="range-map-opacity" min="0.1" max="0.9" step="0.05" value="0.45" style="width:90px;" />
+            <input type="range" id="range-map-opacity" min="0.1" max="0.9" step="0.05" value="0.45"
+              style="width:90px;" />
           </div>
           <div class="tool-group">
-            <label for="input-custom-map" class="btn-sm" style="cursor:pointer; background:var(--bg-elevated); border:1px solid var(--border-strong); border-radius:6px; padding:4px 9px; font-size:12px;">
+            <label for="select-map-preset" style="font-size:13px; color:var(--text-secondary);">Mapa:</label>
+            <select id="select-map-preset" style="font-size:13px;">
+              <option value="uni">UNI · campus (default)</option>
+              <option value="city">Ciudad · cuadrícula</option>
+              <option value="river">Parque · río</option>
+              <option value="custom" id="option-custom-map" hidden>Mapa propio</option>
+            </select>
+            <label for="input-custom-map" class="btn-sm"
+              style="cursor:pointer; background:var(--bg-elevated); border:1px solid var(--border-strong); border-radius:6px; padding:4px 9px; font-size:12px;">
               Subir mapa propio (.png/.jpg)
             </label>
             <input type="file" id="input-custom-map" accept="image/*" style="display:none;" />
+          </div>
+          <div class="tool-group" id="map-controls" title="Mover y escalar el mapa de forma independiente al croquis">
+            <button id="btn-map-left" class="btn-sm icon-btn" title="Mover mapa a la izquierda (Shift+←)"><span
+                class="material-icons">arrow_left</span></button>
+            <button id="btn-map-right" class="btn-sm icon-btn" title="Mover mapa a la derecha (Shift+→)"><span
+                class="material-icons">arrow_right</span></button>
+            <button id="btn-map-up" class="btn-sm icon-btn" title="Mover mapa arriba"><span
+                class="material-icons">arrow_upward</span></button>
+            <button id="btn-map-down" class="btn-sm icon-btn" title="Mover mapa abajo"><span
+                class="material-icons">arrow_downward</span></button>
+            <button id="btn-map-zoom-out" class="btn-sm icon-btn" title="Alejar mapa ( [ / Shift+rueda )"><span
+                class="material-icons">zoom_out</span></button>
+            <button id="btn-map-zoom-in" class="btn-sm icon-btn" title="Acercar mapa ( ] / Shift+rueda )"><span
+                class="material-icons">zoom_in</span></button>
+            <button id="btn-map-reset" class="btn-sm icon-btn" title="Restaurar mapa UNI y su posición original"><span
+                class="material-icons">restart_alt</span></button>
           </div>
         </div>
       </section>
@@ -116,37 +162,14 @@
         </div>
 
         <div class="panel-body">
-          <!-- Acciones rápidas para G_0 -->
+          <!-- Coloración territorial de X -->
           <div class="config-card">
-            <h3>Acciones rápidas para G₀</h3>
-            <div class="tool-group">
-              <button id="btn-identity-pos" class="btn-sm btn-active" title="Iguala los nodos de G₀ al croquis X con p₀(vᵢ) = xᵢ">
-                ✓ p₀(vᵢ) = xᵢ (Igual que Croquis)
-              </button>
+            <h3>COLORACIÓN</h3>
+            <div class="form-field">
+              <label for="select-territory-color">Coloración de X</label>
+              <select id="select-territory-color"></select>
             </div>
-            <div class="form-grid">
-              <div class="form-field">
-                <label for="select-g0-topo">Topología rápida de G₀</label>
-                <select id="select-g0-topo">
-                  <option value="">— Aplicar topología —</option>
-                  <option value="empty">Vacío (sin aristas)</option>
-                  <option value="complete">Completo Kₙ</option>
-                  <option value="star">Estrella K₁,ₙ₋₁</option>
-                  <option value="cycle">Ciclo Cₙ</option>
-                  <option value="sameAsX">Igual a aristas de X</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label for="select-g0-color">Coloración inicial Cᵢ⁰</label>
-                <select id="select-g0-color">
-                  <option value="">— Aplicar colores —</option>
-                  <option value="alternate">Alternada C₀…C_c</option>
-                  <option value="all0">Unánime C₀ (Neutro)</option>
-                  <option value="all1">Unánime C₁</option>
-                  <option value="matchX">Igual al territorio X</option>
-                </select>
-              </div>
-            </div>
+            <div id="pole-pickers" class="pole-pickers"></div>
           </div>
 
           <!-- Parámetros Matemáticos -->
@@ -175,6 +198,14 @@
                   <strong id="lbl-alpha" class="mono-num">1.00</strong>
                 </label>
                 <input type="range" id="range-alpha" min="0.0" max="5.0" step="0.1" value="1.0" />
+              </div>
+
+              <div class="form-field">
+                <label>
+                  <span>Velocidad de reproducción (pasos/s)</span>
+                  <strong id="lbl-playback-speed" class="mono-num">2.0</strong>
+                </label>
+                <input type="range" id="range-playback-speed" min="0" max="20" step="0.1" value="2" />
               </div>
 
               <div class="form-field">
@@ -233,10 +264,15 @@
         <div class="legend-bar">
           <div id="sim-legend-colors" class="legend-group"></div>
           <div class="legend-group">
-            <span class="legend-item"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;border:2.5px solid #ef4444;"></span> Territorio X</span>
-            <span class="legend-item"><span style="display:inline-block;width:14px;height:3px;background:#e2e8f0;"></span> Arista G</span>
-            <span class="legend-item"><span style="display:inline-block;width:14px;height:3px;background:#22c55e;"></span> Nueva</span>
-            <span class="legend-item"><span style="display:inline-block;width:14px;height:0;border-top:2px dashed #ef4444;"></span> Eliminada</span>
+            <span class="legend-item"><span
+                style="display:inline-block;width:12px;height:12px;border-radius:50%;border:2.5px solid #ef4444;"></span>
+              Territorio X</span>
+            <span class="legend-item"><span
+                style="display:inline-block;width:14px;height:3px;background:#e2e8f0;"></span> Arista G</span>
+            <span class="legend-item"><span
+                style="display:inline-block;width:14px;height:3px;background:#22c55e;"></span> Nueva</span>
+            <span class="legend-item"><span
+                style="display:inline-block;width:14px;height:0;border-top:2px dashed #ef4444;"></span> Eliminada</span>
           </div>
         </div>
 
@@ -252,7 +288,8 @@
               <button id="btn-fwd-5" class="btn-sm" title="Avanzar 5 pasos">+5 »</button>
               <button id="btn-last" class="btn-sm" title="Ir al final (t = T)">▶|</button>
             </div>
-            <button id="btn-extend-100" class="btn-sm" title="Anexar 100 pasos adicionales a la trayectoria">+100 pasos</button>
+            <button id="btn-extend-100" class="btn-sm" title="Anexar 100 pasos adicionales a la trayectoria">+100
+              pasos</button>
           </div>
 
           <div class="scrubber-row">
@@ -263,14 +300,9 @@
 
           <div class="options-row">
             <div class="tool-group">
-              <label for="select-speed">Velocidad:</label>
-              <select id="select-speed" style="padding:4px 8px; font-size:13px;">
-                <option value="0.5">0.5 pasos/s</option>
-                <option value="1">1 paso/s</option>
-                <option value="2" selected>2 pasos/s</option>
-                <option value="5">5 pasos/s</option>
-                <option value="10">10 pasos/s</option>
-              </select>
+              <label for="range-sim-speed">Velocidad:</label>
+              <input type="range" id="range-sim-speed" min="0" max="20" step="0.1" value="2" style="width:130px;" />
+              <strong id="lbl-sim-speed" class="mono-num" style="min-width:48px; font-size:12px;">2.0</strong>
             </div>
             <label class="checkbox-label">
               <input type="checkbox" id="chk-microstep" />
@@ -323,4 +355,5 @@
 
   <script type="module" src="js/main.js"></script>
 </body>
+
 </html>

@@ -1,5 +1,9 @@
+import { findLabelCollisions } from '../state/configStore.js';
+
 /**
  * Valida en tiempo real las hipótesis del Teorema de Ergodicidad (Teorema 1).
+ * Las hipótesis teóricas son ADVERTENCIAS; solo las contradicciones estructurales
+ * (posiciones, etiquetas, m/n) bloquean la simulación.
  */
 export function validateHypotheses(config) {
   const { croquis, initialGraph, params } = config;
@@ -64,6 +68,11 @@ export function validateHypotheses(config) {
     usedPos.add(node.posId);
   }
 
+  // 6. Etiquetas únicas: las colisiones se permiten al editar, pero bloquean la corrida.
+  const collisions = findLabelCollisions(config);
+  const duplicateLabels = [...collisions.vertices, ...collisions.nodes];
+  const labelsValid = duplicateLabels.length === 0;
+
   const checks = [
     {
       id: 'connected',
@@ -104,10 +113,19 @@ export function validateHypotheses(config) {
       severity: injective ? 'ok' : 'err',
       detail: injective ? `n = ${n} ≤ m = ${m}` : 'Hay nodos sin posición válida o repetida',
     },
+    {
+      id: 'labels',
+      label: 'Etiquetas únicas (sin colisiones)',
+      passed: labelsValid,
+      severity: labelsValid ? 'ok' : 'err',
+      detail: labelsValid
+        ? 'Todas las etiquetas de X y G₀ son distintas'
+        : `Etiquetas repetidas: ${duplicateLabels.join(', ')} — resuélvelas para simular`,
+    },
   ];
 
   return {
-    canSimulate: injective && m >= 2 && n >= 1,
+    canSimulate: injective && labelsValid && m >= 2 && n >= 1,
     ergodicGuaranteed: checks.every((c) => c.passed),
     checks,
   };

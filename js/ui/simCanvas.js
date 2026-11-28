@@ -34,7 +34,8 @@ export class SimCanvas {
 
     // 1. Mapa de fondo opcional
     if (ui.showMapBg) {
-      const imgHref = ui.customMapDataUrl || 'assets/uni-map-placeholder.svg';
+      const mapT = ui.mapTransform || { x: 0, y: 0, scale: 1 };
+      const imgHref = ui.customMapDataUrl || this._mapHref(ui.mapPreset);
       this.svg.appendChild(
         el('image', {
           href: imgHref,
@@ -44,6 +45,8 @@ export class SimCanvas {
           height: 460,
           preserveAspectRatio: 'xMidYMid slice',
           opacity: playbackState.viewLayer === 'croquis' ? Math.min(0.85, ui.mapOpacity + 0.2) : ui.mapOpacity * 0.7,
+          transform: `translate(${mapT.x},${mapT.y}) translate(300,230) scale(${mapT.scale}) translate(-300,-230)`,
+          'pointer-events': 'none',
         })
       );
     }
@@ -91,7 +94,7 @@ export class SimCanvas {
           'font-size': 15,
           'font-weight': 800,
         });
-        txt.textContent = `x${idx}`;
+        txt.textContent = vx.label || `x${idx}`;
         grp.appendChild(txt);
         gX.appendChild(grp);
       });
@@ -224,7 +227,7 @@ export class SimCanvas {
         'font-size': 11,
         'font-weight': 700,
       });
-      txt.textContent = `x${idx}`;
+      txt.textContent = vx.label || `x${idx}`;
       grp.appendChild(txt);
       terrGroup.appendChild(grp);
     });
@@ -274,11 +277,18 @@ export class SimCanvas {
         'font-size': 16,
         'font-weight': 800,
       });
-      label.textContent = `${nodeId}`;
+      const dynamicNode = engine.config.initialGraph.nodes[nodeId];
+      label.textContent = dynamicNode?.label || `${nodeId}`;
       grp.appendChild(label);
 
       nodesGroup.appendChild(grp);
     });
     this.svg.appendChild(nodesGroup);
+  }
+
+  _mapHref(mapPreset) {
+    if (mapPreset === 'city') return 'assets/sample-map-city.svg';
+    if (mapPreset === 'river') return 'assets/sample-map-river.svg';
+    return 'assets/uni-map-placeholder.svg';
   }
 }

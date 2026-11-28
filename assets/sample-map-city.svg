@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 460" width="600" height="460">
+  <rect width="600" height="460" fill="#13171f"/>
+  <g stroke="#232a38" stroke-width="1">
+    <path d="M0 57 H600 M0 115 H600 M0 173 H600 M0 230 H600 M0 287 H600 M0 345 H600 M0 402 H600"/>
+    <path d="M75 0 V460 M150 0 V460 M225 0 V460 M300 0 V460 M375 0 V460 M450 0 V460 M525 0 V460"/>
+  </g>
+  <g stroke="#333c4d" stroke-width="14" stroke-linecap="square" fill="none">
+    <path d="M0 230 H600 M300 0 V460 M0 115 H600 M150 0 V460"/>
+  </g>
+  <g fill="#1c2230" stroke="#39435a" stroke-width="1.5">
+    <rect x="25" y="25" width="95" height="65" rx="4"/>
+    <rect x="175" y="25" width="95" height="65" rx="4"/>
+    <rect x="335" y="25" width="100" height="65" rx="4"/>
+    <rect x="470" y="25" width="105" height="65" rx="4"/>
+    <rect x="25" y="140" width="95" height="65" rx="4"/>
+    <rect x="175" y="140" width="95" height="65" rx="4"/>
+    <rect x="335" y="140" width="100" height="65" rx="4"/>
+    <rect x="470" y="140" width="105" height="65" rx="4"/>
+    <rect x="25" y="255" width="95" height="65" rx="4"/>
+    <rect x="175" y="255" width="95" height="65" rx="4"/>
+    <rect x="335" y="255" width="100" height="65" rx="4"/>
+    <rect x="470" y="255" width="105" height="65" rx="4"/>
+    <rect x="25" y="370" width="95" height="65" rx="4"/>
+    <rect x="175" y="370" width="95" height="65" rx="4"/>
+    <rect x="335" y="370" width="100" height="65" rx="4"/>
+    <rect x="470" y="370" width="105" height="65" rx="4"/>
+  </g>
+  <g fill="#4d5870" font-family="Inter, sans-serif" font-size="11" font-weight="600" text-anchor="middle">
+    <text x="72" y="62">A1</text>
+    <text x="222" y="62">B1</text>
+    <text x="385" y="62">C1</text>
+    <text x="522" y="62">D1</text>
+    <text x="72" y="177">A2</text>
+    <text x="222" y="177">B2</text>
+    <text x="385" y="177">C2</text>
+    <text x="522" y="177">D2</text>
+    <text x="72" y="292">A3</text>
+    <text x="222" y="292">B3</text>
+    <text x="385" y="292">C3</text>
+    <text x="522" y="292">D3</text>
+    <text x="72" y="407">A4</text>
+    <text x="222" y="407">B4</text>
+    <text x="385" y="407">C4</text>
+    <text x="522" y="407">D4</text>
+  </g>
+</svg>

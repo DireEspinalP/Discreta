@@ -103,6 +103,11 @@ export class PlaybackStore {
   }
 
   play() {
+    // Velocidad 0 = reproducción desactivada: se avanza solo con los controles paso a paso.
+    if (this.state.stepsPerSec <= 0) {
+      this.pause();
+      return;
+    }
     if (this.state.currentStep >= this.state.maxStep && this.state.subPhase === 'plus') {
       this.state.currentStep = 0;
       this.state.subPhase = 'plus';
@@ -122,14 +127,24 @@ export class PlaybackStore {
   }
 
   setSpeed(stepsPerSec) {
-    this.state.stepsPerSec = Number(stepsPerSec);
-    if (this.state.isPlaying) this._restartTimer();
+    const value = Number(stepsPerSec);
+    this.state.stepsPerSec = Number.isFinite(value) ? Math.max(0, Math.min(20, value)) : 0;
+    if (this.state.stepsPerSec <= 0) {
+      this.pause();
+    } else if (this.state.isPlaying) {
+      this._restartTimer();
+    }
     this.notify();
   }
 
   _restartTimer() {
-    if (this.timerId !== null) clearInterval(this.timerId);
-    const intervalMs = Math.max(60, Math.round(1000 / this.state.stepsPerSec));
+    if (this.timerId !== null) {
+      clearInterval(this.timerId);
+      this.timerId = null;
+    }
+    if (!this.state.isPlaying || this.state.stepsPerSec <= 0) return;
+    // 20 pasos/s => 50 ms; se admite cualquier valor fraccionario del slider.
+    const intervalMs = Math.max(16, Math.round(1000 / this.state.stepsPerSec));
     this.timerId = setInterval(() => {
       this.stepForward(1);
     }, intervalMs);

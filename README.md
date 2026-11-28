@@ -23,3 +23,27 @@ Como el proyecto usa **ES Modules nativos** (`type="module"`), los navegadores b
 - `js/state/`: Tiendas de estado (`configStore.js`, `playbackStore.js`).
 - `js/ui/`: Componentes visuales (`editorCanvas.js`, `simCanvas.js`, `inspectorPanel.js`, `chartsPanel.js`, `katexHelper.js`).
 - `assets/uni-map-placeholder.svg`: Mapa estilizado del campus UNI (puedes cargar tu propia imagen desde la interfaz).
+- `assets/sample-map-city.svg` y `assets/sample-map-river.svg`: mapas de ejemplo incluidos además del campus UNI.
+
+## Configuración del escenario (atajos de mouse y teclado)
+
+Barra superior del lienzo: el selector `m` (2–40) cambia el número de vértices de `X` y regenera los presets `C_m`, `K_m`, `W_m`, `P_m` y `Gr_{p,q}` (solo cuando `p·q = m`, `p,q ≥ 2`). En la capa `G₀`, el selector `n` (1 ≤ `n` ≤ `m`) coloca `v₀,…,v_{n-1}` sobre `x₀,…,x_{n-1}` y ofrece presets compatibles (`C_n`, `K_n`, `P_n`, vacío, estrella, igual a X). El botón `p₀(vᵢ) = xᵢ` solo renombra etiquetas: no mueve los nodos; se muestra activo mientras las etiquetas coincidan con las de `X`.
+
+| Acción | Atajo |
+| --- | --- |
+| Añadir vértice/nodo en el vacío (siguiente etiqueta correlativa) | `Ctrl + clic` en el vacío |
+| Borrar nodo (con sus aristas), vértice o arista | `Ctrl + clic` sobre él |
+| Siguiente color correlativo | `Shift + clic` sobre nodo/vértice |
+| Color anterior / siguiente del nodo seleccionado | `←` / `→` |
+| Crear arista soltando sobre otro nodo | `Alt + clic y arrastrar` |
+| Renombrar etiqueta del nodo/vértice seleccionado | clic + dígitos (Confirmar: `Enter`, Cancelar: `Esc`) |
+| Deshacer | `Ctrl + Z` (botón `undo`) |
+| Rehacer | `Ctrl + Y`, `Ctrl + Shift + Z` o `Ctrl + X` (botón `redo`) |
+| Mover el grafo (el mapa se queda fijo) | botón central del mouse + arrastre, o `Espacio + arrastre` |
+| Zoom del grafo / restaurar vista | rueda del mouse · `+` / `-` · `0` |
+| Mover el mapa de fondo | `Shift + botón central + arrastre`, `Shift + arrastre` en el vacío, o botones del panel |
+| Zoom del mapa | `Shift + rueda`, `[` / `]`, o botones del panel |
+| Reproducir / pausar (modo simulación) | `Espacio` |
+| Avanzar / retroceder un paso (±5 con `Shift`) | `→` / `←` |
+
+Las colisiones de etiquetas **no se bloquean mientras se edita** (se resaltan en rojo), pero impiden generar la trayectoria hasta que se resuelvan. Las hipótesis teóricas del Teorema 1 incumplidas se muestran como advertencias y **no impiden** simular. Con velocidad `0 pasos/s` no hay reproducción automática: se navega paso a paso con los botones, la barra o el teclado.

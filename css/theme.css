@@ -39,6 +39,28 @@
   padding: 0;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+/* Google Material Icons */
+.material-icons {
+  font-family: 'Material Icons';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 19px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  vertical-align: middle;
+}
+
 html, body {
   height: 100%;
   background-color: var(--bg-app);
@@ -123,6 +145,11 @@ button.btn-active {
 button.btn-sm {
   padding: 5px 10px;
   font-size: 13px;
+}
+
+button.icon-btn {
+  padding: 5px 7px;
+  min-width: 33px;
 }
 
 /* Inputs */
