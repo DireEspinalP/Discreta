@@ -1,4 +1,4 @@
-import { findLabelCollisions } from '../state/configStore.js';
+import { findLabelCollisions, findInvalidLabels } from '../state/configStore.js';
 
 /**
  * Valida en tiempo real las hipótesis del Teorema de Ergodicidad (Teorema 1).
@@ -68,10 +68,18 @@ export function validateHypotheses(config) {
     usedPos.add(node.posId);
   }
 
-  // 6. Etiquetas únicas: las colisiones se permiten al editar, pero bloquean la corrida.
+  // 6. Etiquetas: colisiones y valores fuera de rango se permiten al editar,
+  //    pero bloquean la corrida hasta que X: 0…m-1 y G₀: 0…n-1 sean únicos.
   const collisions = findLabelCollisions(config);
+  const invalid = findInvalidLabels(config);
   const duplicateLabels = [...collisions.vertices, ...collisions.nodes];
-  const labelsValid = duplicateLabels.length === 0;
+  const invalidLabels = [
+    ...invalid.vertices.map((i) => `${i.label} (rango ${i.range})`),
+    ...invalid.nodes.map((i) => `${i.label} (rango ${i.range})`),
+  ];
+  const collisionsValid = duplicateLabels.length === 0;
+  const rangeValid = invalidLabels.length === 0;
+  const labelsValid = collisionsValid && rangeValid;
 
   const checks = [
     {
@@ -116,11 +124,20 @@ export function validateHypotheses(config) {
     {
       id: 'labels',
       label: 'Etiquetas únicas (sin colisiones)',
-      passed: labelsValid,
-      severity: labelsValid ? 'ok' : 'err',
-      detail: labelsValid
+      passed: collisionsValid,
+      severity: collisionsValid ? 'ok' : 'err',
+      detail: collisionsValid
         ? 'Todas las etiquetas de X y G₀ son distintas'
         : `Etiquetas repetidas: ${duplicateLabels.join(', ')} — resuélvelas para simular`,
+    },
+    {
+      id: 'labelRange',
+      label: 'Etiquetas en rango (X: 0…m−1, G₀: 0…n−1)',
+      passed: rangeValid,
+      severity: rangeValid ? 'ok' : 'err',
+      detail: rangeValid
+        ? 'Todas las etiquetas son enteros dentro del rango permitido'
+        : `Etiquetas no válidas: ${invalidLabels.join(', ')} — usa solo enteros en rango`,
     },
   ];
 

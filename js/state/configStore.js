@@ -6,10 +6,57 @@ export const COLOR_PALETTE = [
   { id: 4, name: 'C₄ (Violeta)', short: 'C₄', hex: '#a855f7', text: '#ffffff' },
 ];
 
+/** Estilos disponibles para las aristas del Croquis X (6 combinaciones). */
+export const X_EDGE_STYLES = [
+  { id: 'solid-thin', label: 'Sólida fina', width: 1.5, dash: 'none' },
+  { id: 'solid-medium', label: 'Sólida media', width: 3, dash: 'none' },
+  { id: 'solid-thick', label: 'Sólida gruesa', width: 5, dash: 'none' },
+  { id: 'dashed-thin', label: 'Discontinua fina', width: 1.5, dash: '7 5' },
+  { id: 'dashed-medium', label: 'Discontinua media', width: 3, dash: '7 5' },
+  { id: 'dashed-thick', label: 'Discontinua gruesa', width: 5, dash: '7 5' },
+];
+
+/** Cinco grises distintos para las aristas de X (selector de muestra). */
+export const X_EDGE_GRAYS = [
+  { short: 'G₁', name: 'Gris 1 · oscuro', hex: '#374151' },
+  { short: 'G₂', name: 'Gris 2', hex: '#4b5563' },
+  { short: 'G₃', name: 'Gris 3 · medio', hex: '#6b7280' },
+  { short: 'G₄', name: 'Gris 4', hex: '#9ca3af' },
+  { short: 'G₅', name: 'Gris 5 · claro', hex: '#d1d5db' },
+];
+
+export function getXEdgeStyle(key) {
+  return X_EDGE_STYLES.find((s) => s.id === key) || X_EDGE_STYLES[4]; // dashed-medium
+}
+
 export const MIN_M = 2;
 export const MAX_M = 40;
 
 const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || lo)));
+
+/** Extrae el número entero de una etiqueta xᵢ / vᵢ (o de un dígito suelto). */
+export function parseLabelNumber(label, max = Infinity) {
+  const match = String(label ?? '').trim().match(/^(?:[xv])?(\d+)$/);
+  if (!match) return NaN;
+  const num = Number(match[1]);
+  return Number.isInteger(num) && num >= 0 && num < max ? num : NaN;
+}
+
+/** Aristas canónicas: extremos ordenados, sin duplicados ni auto-aristas. */
+function canonicalEdges(pairs) {
+  const seen = new Set();
+  const out = [];
+  for (const [u, v] of pairs) {
+    if (u === undefined || v === undefined || u === v) continue;
+    const a = Math.min(u, v);
+    const b = Math.max(u, v);
+    const key = `${a}-${b}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push([a, b]);
+  }
+  return out.sort((e1, e2) => e1[0] - e2[0] || e1[1] - e2[1]);
+}
 
 function buildCircleLayout(m, cx = 300, cy = 230, r = 155) {
   const vertices = [];
@@ -204,6 +251,8 @@ export function createPresetConfig(presetName = 'c6_uni') {
       customMapDataUrl: null,
       mapPreset: 'uni',
       mapTransform: { x: 0, y: 0, scale: 1 },
+      xEdgeStyle: 'dashed-medium',
+      xEdgeColor: 1,
     },
   };
 }
@@ -225,6 +274,27 @@ export function findLabelCollisions(config) {
   };
 }
 
+/** Etiquetas fuera de rango o no enteras (X: 0…m-1, G₀: 0…n-1). */
+export function findInvalidLabels(config) {
+  const m = config.croquis.vertices.length;
+  const n = config.initialGraph.nodes.length;
+  const invalid = { vertices: [], nodes: [] };
+
+  config.croquis.vertices.forEach((vx) => {
+    const label = vx.label ?? labelForX(vx.id);
+    if (!Number.isInteger(parseLabelNumber(label, m))) {
+      invalid.vertices.push({ id: vx.id, label, range: `0…${m - 1}` });
+    }
+  });
+  config.initialGraph.nodes.forEach((nd) => {
+    const label = nd.label ?? labelForV(nd.id);
+    if (!Number.isInteger(parseLabelNumber(label, n))) {
+      invalid.nodes.push({ id: nd.id, label, range: `0…${n - 1}` });
+    }
+  });
+  return invalid;
+}
+
 /** true cuando cada etiqueta de G₀ coincide con la etiqueta x_i de su posición. */
 export function labelsMatchX(config) {
   const byId = new Map(
@@ -235,9 +305,9 @@ export function labelsMatchX(config) {
   );
 }
 
-function cleanLabel(raw, prefix) {
+function cleanLabel(raw, prefix, fallback = prefix) {
   const s = String(raw ?? '').replace(/[^\p{L}\p{N}_.,-]/gu, '').slice(0, 14);
-  if (!s) return prefix;
+  if (!s) return fallback;
   return /^\d+$/.test(s) ? `${prefix}${s}` : s;
 }
 
@@ -526,7 +596,7 @@ export class ConfigStore {
   renameVertexLabel(vertexId, rawLabel) {
     const v = this.config.croquis.vertices.find((vx) => vx.id === vertexId);
     if (!v) return;
-    const label = cleanLabel(rawLabel, labelForX(vertexId));
+    const label = cleanLabel(rawLabel, 'x', labelForX(vertexId));
     if (v.label === label) return;
     this._checkpoint();
     v.label = label;
@@ -594,7 +664,7 @@ export class ConfigStore {
   renameNodeLabel(nodeId, rawLabel) {
     const nd = this.config.initialGraph.nodes.find((n) => n.id === nodeId);
     if (!nd) return;
-    const label = cleanLabel(rawLabel, labelForV(nodeId));
+    const label = cleanLabel(rawLabel, 'v', labelForV(nodeId));
     if (nd.label === label) return;
     this._checkpoint();
     nd.label = label;
@@ -701,6 +771,55 @@ export class ConfigStore {
       verts.forEach((vx, i) => (vx.territoryColor = poles[i % count]));
     }
     this.notify();
+  }
+
+  /**
+   * Reindexación estructural: si todas las etiquetas son válidas y únicas, los ids
+   * pasan a ser el número de su etiqueta y se remapan aristas y referencias posId.
+   * Devuelve { x, g } con los mapas id antiguo → id nuevo, o null si aún hay conflictos.
+   */
+  reindexFromLabels({ notify = true } = {}) {
+    const cfg = this.config;
+    const collisions = findLabelCollisions(cfg);
+    const invalid = findInvalidLabels(cfg);
+    if (
+      collisions.vertices.length || collisions.nodes.length ||
+      invalid.vertices.length || invalid.nodes.length
+    ) {
+      return null;
+    }
+
+    this._checkpoint();
+    const verts = cfg.croquis.vertices;
+    const nodes = cfg.initialGraph.nodes;
+
+    const oldToNewX = new Map();
+    verts.forEach((vx) =>
+      oldToNewX.set(vx.id, parseLabelNumber(vx.label ?? labelForX(vx.id), verts.length))
+    );
+    const oldToNewG = new Map();
+    nodes.forEach((nd) =>
+      oldToNewG.set(nd.id, parseLabelNumber(nd.label ?? labelForV(nd.id), nodes.length))
+    );
+
+    verts.forEach((vx) => (vx.id = oldToNewX.get(vx.id)));
+    verts.sort((a, b) => a.id - b.id);
+    cfg.croquis.edges = canonicalEdges(
+      cfg.croquis.edges.map(([u, v]) => [oldToNewX.get(u), oldToNewX.get(v)])
+    );
+
+    nodes.forEach((nd) => {
+      const newPos = oldToNewX.get(nd.posId);
+      if (newPos !== undefined) nd.posId = newPos;
+      nd.id = oldToNewG.get(nd.id);
+    });
+    nodes.sort((a, b) => a.id - b.id);
+    cfg.initialGraph.edges = canonicalEdges(
+      cfg.initialGraph.edges.map(([u, v]) => [oldToNewG.get(u), oldToNewG.get(v)])
+    );
+
+    if (notify) this.notify();
+    return { x: oldToNewX, g: oldToNewG };
   }
 
   _reindexCroquisAndGraph() {

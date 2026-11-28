@@ -1,11 +1,18 @@
-import { ConfigStore, COLOR_PALETTE, MAX_M } from './state/configStore.js';
+import {
+  ConfigStore,
+  COLOR_PALETTE,
+  MAX_M,
+  X_EDGE_STYLES,
+  X_EDGE_GRAYS,
+} from './state/configStore.js';
 import { PlaybackStore } from './state/playbackStore.js';
 import { validateHypotheses } from './math/validator.js';
 import { SimulationEngine } from './math/engine.js';
 import { EditorCanvas } from './ui/editorCanvas.js';
 import { SimCanvas } from './ui/simCanvas.js';
 import { InspectorPanel } from './ui/inspectorPanel.js';
-import { ChartsPanel } from './ui/chartsPanel.js';
+import { ChartsPanel, COLOR_Y_AXIS_MODES } from './ui/chartsPanel.js';
+import { EstimatorPanel } from './ui/estimatorPanel.js';
 
 const configStore = new ConfigStore();
 const playbackStore = new PlaybackStore();
@@ -42,6 +49,9 @@ const optionCustomMap = document.getElementById('option-custom-map');
 const inputCustomMap = document.getElementById('input-custom-map');
 const btnMapEdit = document.getElementById('btn-map-edit');
 const btnMapReset = document.getElementById('btn-map-reset');
+const xEdgeControls = document.getElementById('x-edge-controls');
+const selectXEdgeStyle = document.getElementById('select-x-edge-style');
+const xEdgeColorContainer = document.getElementById('x-edge-color-dropdown');
 const editorCountsBadge = document.getElementById('editor-counts-badge');
 
 const selectTerritoryColor = document.getElementById('select-territory-color');
@@ -65,6 +75,7 @@ const validatorSummaryEl = document.getElementById('validator-summary');
 const simSvg = document.getElementById('sim-svg');
 const simStepChip = document.getElementById('sim-step-chip');
 const simEdgesChip = document.getElementById('sim-edges-chip');
+const simColorsChip = document.getElementById('sim-colors-chip');
 const btnSubMinus = document.getElementById('btn-subphase-minus');
 const btnSubPlus = document.getElementById('btn-subphase-plus');
 const btnViewGraph = document.getElementById('btn-view-graph');
@@ -92,7 +103,11 @@ const paneCharts = document.getElementById('pane-charts');
 const paneInspector = document.getElementById('pane-inspector');
 const chartEdgesEl = document.getElementById('chart-edges');
 const chartColorsEl = document.getElementById('chart-colors');
+const selectColorYAxis = document.getElementById('select-color-y-axis');
+const colorYHint = document.getElementById('color-y-hint');
 const stationaryCardEl = document.getElementById('stationary-card');
+
+let isScrubbing = false;
 
 // --- Instancias de Componentes UI ---
 const editorCanvas = new EditorCanvas(editorSvg, configStore);
@@ -105,14 +120,31 @@ const inspectorPanel = new InspectorPanel(paneInspector, (nodeId) => {
   playbackStore.set({ selectedNodeId: nodeId });
 });
 
-const chartsPanel = new ChartsPanel(chartEdgesEl, chartColorsEl, stationaryCardEl, (targetT) => {
+const chartsPanel = new ChartsPanel(chartEdgesEl, chartColorsEl, (targetT) => {
   playbackStore.pause();
   playbackStore.jumpTo(targetT, 'plus');
 });
 
+const estimatorPanel = new EstimatorPanel(stationaryCardEl, (partial) =>
+  playbackStore.setEstimator(partial)
+);
+
+selectColorYAxis.innerHTML = Object.entries(COLOR_Y_AXIS_MODES)
+  .map(([id, cfg]) => `<option value="${id}">${cfg.label}</option>`)
+  .join('');
+
 // --- Utilidades de formato ----------------------------------------------
 const SUBSCRIPTS = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉' };
 const sub = (n) => String(n).split('').map((d) => SUBSCRIPTS[d] ?? d).join('');
+
+/** Cuenta las clases Cᵢ con al menos un nodo en el estado mostrado. */
+function countActiveColors(colors, numColors) {
+  const present = new Set();
+  for (const c of colors) {
+    if (Number.isInteger(c) && c >= 0 && c < numColors) present.add(c);
+  }
+  return present.size;
+}
 
 function gridKeys(m, p = null, q = null) {
   if (p !== null && q !== null) {
@@ -185,7 +217,10 @@ function switchMode(mode) {
     btnModeEditor.classList.remove('active');
     btnModeSim.classList.add('active');
     renderSimulationView();
-    setTimeout(() => chartsPanel.resize(), 40);
+    setTimeout(() => {
+      chartsPanel.resize();
+      estimatorPanel.resize();
+    }, 40);
   }
 }
 
@@ -193,19 +228,20 @@ function generateTrajectory() {
   const config = configStore.config;
   const val = validateHypotheses(config);
   if (!val.canSimulate) {
-    const labelsErr = val.checks.find((c) => c.id === 'labels' && !c.passed);
+    const errs = val.checks.filter((c) => c.severity === 'err' && !c.passed);
     alert(
-      labelsErr
-        ? `No se puede simular: ${labelsErr.detail}`
+      errs.length
+        ? `No se puede simular: ${errs.map((c) => c.detail).join(' · ')}`
         : 'No se puede simular: p₀ debe ser inyectiva (1 ≤ n ≤ m) y m ≥ 2.'
     );
     return;
   }
   engine = new SimulationEngine(config);
   engine.runSteps(config.params.totalSteps);
-  playbackStore.reset(engine.getTotalSteps(), 0);
 
   const speed = Math.max(0, Math.min(20, Number(config.params.playbackSpeed) || 0));
+  // Con velocidad > 0 las gráficas se revelan con el playback; con 0 se muestran completas.
+  playbackStore.reset(engine.getTotalSteps(), 0, { reveal: speed > 0 });
   playbackStore.setSpeed(speed);
   switchMode('simulation');
   // Pasada inicial en tiempo real a la velocidad configurada (0 = sin reproducción automática).
@@ -220,14 +256,14 @@ btnGenerateRun.addEventListener('click', generateTrajectory);
 // --- Editor: renderizado -------------------------------------------------
 const TOOL_HINTS = {
   croquis: {
-    move: 'Croquis X · Arrastra vértices xᵢ. Ctrl+clic vacío añade · Ctrl+clic borra · Shift+clic cambia color · Alt+arrastre crea arista.',
+    move: 'Croquis X · Clic en xᵢ y escribe dígitos + Enter para renombrar (Esc cancela). Arrastra vértices · Ctrl+clic vacío añade · Ctrl+clic borra · Shift+clic cambia color · Alt+arrastre crea arista.',
     addNode: 'Croquis X · Clic en vacío para añadir un vértice xᵢ con la siguiente etiqueta correlativa.',
     edge: 'Croquis X · Clic en dos vértices para crear/quitar una arista de E(X).',
     paint: 'Croquis X · Clic en un vértice para asignarle el territorio seleccionado.',
     delete: 'Croquis X · Clic en un vértice o arista para eliminarlo.',
   },
   graph: {
-    move: 'G₀ · Arrastra vᵢ a otra xⱼ para reasignar p₀. Clic + dígitos renombra; ←/→ cambia color; Alt+arrastre crea arista.',
+    move: 'G₀ · Clic en vᵢ y escribe dígitos + Enter para renombrar (Esc cancela). Arrastra a otra xⱼ para reasignar p₀ · ←/→ cambia color · Alt+arrastre crea arista.',
     addNode: 'G₀ · Clic en un vértice xⱼ libre para añadir un nodo en esa posición.',
     edge: 'G₀ · Clic en dos nodos para crear/quitar una arista inicial en E(G₀).',
     paint: 'G₀ · Clic en un nodo para pintarlo con el color inicial seleccionado.',
@@ -271,6 +307,7 @@ let lastGN = null;
 let lastColorCount = null;
 let lastG0ColorCount = null;
 let openColorDropdown = null;
+let xEdgeDropdown = null;
 
 const poleState = { x: { key: null }, g0: { key: null } };
 
@@ -286,8 +323,8 @@ document.addEventListener('pointerdown', (event) => {
   if (openColorDropdown && !openColorDropdown.contains(event.target)) closeColorDropdown();
 });
 
-/** Selector personalizado: Cₙ + cuadrado de color + chevron (Cₙ [■] ▽). */
-function createColorDropdown(numColors, selected, onChange, label) {
+/** Selector personalizado: identificador + cuadrado de color + chevron (Cₙ [■] ▽). */
+function createColorDropdown(colors, selected, onChange, label) {
   const root = document.createElement('div');
   root.className = 'color-dropdown';
   root.dataset.value = String(selected);
@@ -303,7 +340,7 @@ function createColorDropdown(numColors, selected, onChange, label) {
   menu.hidden = true;
 
   const optionHtml = (i) => {
-    const col = COLOR_PALETTE[i];
+    const col = colors[i];
     return `<span class="color-id">${col.short}</span>` +
       `<span class="color-swatch" style="background:${col.hex}"></span>` +
       '<span class="dropdown-chevron">▽</span>';
@@ -313,7 +350,7 @@ function createColorDropdown(numColors, selected, onChange, label) {
     trigger.innerHTML = optionHtml(Number(root.dataset.value));
   };
 
-  for (let i = 0; i < numColors; i++) {
+  colors.forEach((col, i) => {
     const opt = document.createElement('button');
     opt.type = 'button';
     opt.className = 'color-dropdown-option';
@@ -330,7 +367,7 @@ function createColorDropdown(numColors, selected, onChange, label) {
       onChange(i);
     });
     menu.appendChild(opt);
-  }
+  });
 
   trigger.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -369,11 +406,37 @@ function renderPolePickers(container, state, type, numColors, onChange) {
     label.textContent = `Polo ${k + 1}`;
     wrap.appendChild(label);
     wrap.appendChild(
-      createColorDropdown(numColors, (k + 1) % numColors, apply, `Color del polo ${k + 1}`)
+      createColorDropdown(
+        COLOR_PALETTE.slice(0, numColors),
+        (k + 1) % numColors,
+        apply,
+        `Color del polo ${k + 1}`
+      )
     );
     container.appendChild(wrap);
   }
 }
+
+/** Controles de estilo/color de las aristas de X visibles solo en el estado G₀. */
+function renderXEdgeControls(config) {
+  const style = config.ui.xEdgeStyle || 'dashed-medium';
+  const color = Number.isInteger(config.ui.xEdgeColor) ? config.ui.xEdgeColor : 1;
+  selectXEdgeStyle.value = style;
+  if (!xEdgeDropdown || Number(xEdgeDropdown.dataset.value) !== color) {
+    xEdgeColorContainer.innerHTML = '';
+    xEdgeDropdown = createColorDropdown(
+      X_EDGE_GRAYS,
+      color,
+      (idx) => configStore.setUiOption('xEdgeColor', idx),
+      'Color de las aristas del Croquis X'
+    );
+    xEdgeColorContainer.appendChild(xEdgeDropdown);
+  }
+}
+
+selectXEdgeStyle.innerHTML = X_EDGE_STYLES
+  .map((s) => `<option value="${s.id}">${s.label}</option>`)
+  .join('');
 
 function renderXPresets(config) {
   const m = config.croquis.vertices.length;
@@ -455,6 +518,7 @@ function renderEditorUI(config) {
   renderXPresets(config);
   renderG0Presets(config);
   renderTerritoryOptions(config);
+  renderXEdgeControls(config);
   renderColorSwatches(config.params.numColors);
 
   btnSyncLabels.classList.toggle('btn-active', labelsMatch(config));
@@ -500,6 +564,10 @@ function labelsMatch(config) {
 }
 
 configStore.subscribe(renderEditorUI);
+// Toda edición de configuración (incluida la reindexación) invalida la trayectoria cacheada.
+configStore.subscribe(() => {
+  engine = null;
+});
 
 // --- Editor: eventos -----------------------------------------------------
 function setActiveLayer(layer) {
@@ -507,6 +575,7 @@ function setActiveLayer(layer) {
   exitMapEdit();
   croquisControls.hidden = layer !== 'croquis';
   graphControls.hidden = layer !== 'graph';
+  xEdgeControls.hidden = layer !== 'graph';
   btnLayerCroquis.classList.toggle('active', layer === 'croquis');
   btnLayerGraph.classList.toggle('active', layer === 'graph');
   editorCanvas.setLayer(layer);
@@ -570,6 +639,10 @@ selectTerritoryColor.addEventListener('change', () =>
 );
 selectG0Color.addEventListener('change', () =>
   configStore.applyGraphColoring(selectG0Color.value, [])
+);
+
+selectXEdgeStyle.addEventListener('change', (e) =>
+  configStore.setUiOption('xEdgeStyle', e.target.value)
 );
 
 inputCustomMap.addEventListener('change', (e) => {
@@ -645,10 +718,11 @@ function renderSimulationView() {
   const st = playbackStore.state;
   const frame = engine.getFrame(st.currentStep);
   const isMinus = st.subPhase === 'minus' && frame.t > 0;
-  const curEdges = isMinus ? frame.stateMinus.edges.length : frame.statePlus.edges.length;
+  const displayedState = isMinus ? frame.stateMinus : frame.statePlus;
 
   simStepChip.textContent = `t = ${st.currentStep}${frame.t > 0 ? (isMinus ? '⁻' : '⁺') : ''} / ${st.maxStep}`;
-  simEdgesChip.textContent = `|E(G)| = ${curEdges}`;
+  simEdgesChip.textContent = `|E(G)| = ${displayedState.edges.length}`;
+  simColorsChip.textContent = `|C| = ${countActiveColors(displayedState.colors, engine.numColors)}`;
 
   btnSubMinus.classList.toggle('active', isMinus);
   btnSubPlus.classList.toggle('active', !isMinus);
@@ -663,11 +737,15 @@ function renderSimulationView() {
     ? 'Velocidad 0: avanza con +1 / +5 o la barra de progreso'
     : 'Reproducir / pausar';
   simScrubber.max = st.maxStep;
-  simScrubber.value = st.currentStep;
+  if (!isScrubbing) simScrubber.value = st.currentStep;
   lblScrubberMax.textContent = st.maxStep;
 
   if (document.activeElement !== rangeSimSpeed) rangeSimSpeed.value = st.stepsPerSec;
   lblSimSpeed.textContent = Number(st.stepsPerSec).toFixed(1);
+
+  const yMode = COLOR_Y_AXIS_MODES[st.colorYAxisMode] ? st.colorYAxisMode : 'relative';
+  if (document.activeElement !== selectColorYAxis) selectColorYAxis.value = yMode;
+  colorYHint.textContent = COLOR_Y_AXIS_MODES[yMode].hint;
 
   const showCharts = st.activeTab === 'charts';
   btnTabCharts.classList.toggle('active', showCharts);
@@ -681,8 +759,12 @@ function renderSimulationView() {
   }).join('');
 
   simCanvas.render(engine, st);
-  if (showCharts) chartsPanel.render(engine, st);
-  else inspectorPanel.render(engine, st);
+  if (showCharts) {
+    chartsPanel.render(engine, st);
+    estimatorPanel.render(engine, st);
+  } else {
+    inspectorPanel.render(engine, st);
+  }
 }
 
 playbackStore.subscribe(renderSimulationView);
@@ -720,14 +802,35 @@ btnPlayPause.addEventListener('click', () => playbackStore.togglePlay());
 
 btnExtend100.addEventListener('click', () => {
   if (!engine) return;
+  const oldMax = playbackStore.state.maxStep;
   engine.runSteps(100);
-  playbackStore.updateMaxStep(engine.getTotalSteps());
+  const newMax = engine.getTotalSteps();
+  if (newMax === oldMax) return;
+  // Si está reproduciendo, solo se anima el tramo nuevo; si está pausado, se ve todo.
+  if (playbackStore.state.isPlaying) {
+    playbackStore.updateMaxStep(newMax, { revealFrom: oldMax });
+  } else {
+    playbackStore.updateMaxStep(newMax, { revealAll: true });
+  }
 });
 
+// Arrastre directo: pausa en cuanto empieza el gesto y salta a cualquier frame.
+simScrubber.addEventListener('pointerdown', () => {
+  isScrubbing = true;
+  playbackStore.pause();
+});
+window.addEventListener('pointerup', () => { isScrubbing = false; });
+window.addEventListener('pointercancel', () => { isScrubbing = false; });
+simScrubber.addEventListener('keydown', () => playbackStore.pause());
 simScrubber.addEventListener('input', (e) => {
   playbackStore.pause();
   playbackStore.jumpTo(Number(e.target.value), 'plus');
 });
+simScrubber.addEventListener('change', () => { isScrubbing = false; });
+
+selectColorYAxis.addEventListener('change', (e) =>
+  playbackStore.set({ colorYAxisMode: e.target.value })
+);
 
 rangeSimSpeed.addEventListener('input', (e) => playbackStore.setSpeed(Number(e.target.value)));
 chkMicrostep.addEventListener('change', (e) => playbackStore.set({ microStepMode: e.target.checked }));
@@ -735,7 +838,10 @@ chkShowDiff.addEventListener('change', (e) => playbackStore.set({ showDiff: e.ta
 
 btnTabCharts.addEventListener('click', () => {
   playbackStore.set({ activeTab: 'charts' });
-  setTimeout(() => chartsPanel.resize(), 30);
+  setTimeout(() => {
+    chartsPanel.resize();
+    estimatorPanel.resize();
+  }, 30);
 });
 btnTabInspector.addEventListener('click', () => playbackStore.set({ activeTab: 'inspector' }));
 

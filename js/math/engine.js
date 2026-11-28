@@ -302,12 +302,14 @@ export class SimulationEngine {
     const steps = [];
     const edgeCounts = [];
     const colorSeries = Array.from({ length: this.numColors }, () => []);
+    const colorCountsSeries = Array.from({ length: this.numColors }, () => []);
 
     for (const f of this.frames) {
       steps.push(f.t);
       edgeCounts.push(f.metrics.edgeCount);
       for (let c = 0; c < this.numColors; c++) {
         colorSeries[c].push(Number(f.metrics.colorFreqs[c].toFixed(4)));
+        colorCountsSeries[c].push(f.metrics.colorCounts[c]);
       }
     }
 
@@ -329,6 +331,7 @@ export class SimulationEngine {
       steps,
       edgeCounts,
       colorSeries,
+      colorCountsSeries,
       maxPossibleEdges: (this.n * (this.n - 1)) / 2,
       avgEdges: sumEdges / len,
       avgColorFreqs: sumFreqs.map((s) => s / len),

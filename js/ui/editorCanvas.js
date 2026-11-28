@@ -1,4 +1,10 @@
-import { COLOR_PALETTE } from '../state/configStore.js';
+import {
+  COLOR_PALETTE,
+  X_EDGE_GRAYS,
+  getXEdgeStyle,
+  parseLabelNumber,
+  findInvalidLabels,
+} from '../state/configStore.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAP_CX = 300;
@@ -26,6 +32,24 @@ function isEditableTarget(target) {
   if (!target) return false;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || target.isContentEditable;
+}
+
+/** Insignia de aviso (!) sobre etiquetas duplicadas o fuera de rango. */
+function appendWarningBadge(parent, x, y) {
+  const badge = el('g', { transform: `translate(${x},${y})`, 'pointer-events': 'none' });
+  badge.appendChild(
+    el('circle', { r: 9, fill: '#ef4444', stroke: '#0d0f14', 'stroke-width': 2 })
+  );
+  const txt = el('text', {
+    'text-anchor': 'middle',
+    'dominant-baseline': 'central',
+    fill: '#ffffff',
+    'font-size': 13,
+    'font-weight': 900,
+  });
+  txt.textContent = '!';
+  badge.appendChild(txt);
+  parent.appendChild(badge);
 }
 
 /**
@@ -140,11 +164,22 @@ export class EditorCanvas {
     this.render();
   }
 
-  commitLabelEdit(silent = false) {
+  /**
+   * Cierra la edición inline. `reindex` se usa solo en el commit explícito con Enter:
+   * reindexa ids/aristas/posId cuando las etiquetas son válidas y únicas.
+   */
+  commitLabelEdit(silent = false, reindex = false) {
     if (!this.labelEdit) return;
+    const { kind, id } = this.labelEdit;
     this.labelEdit = null;
+
+    const remap = reindex ? this.store.reindexFromLabels({ notify: false }) : null;
     this.store.endBatch();
-    if (!silent) this.render();
+    if (remap) {
+      const map = kind === 'node' ? remap.g : remap.x;
+      if (map.has(id)) this.selectedId = map.get(id);
+    }
+    this.store.notify();
   }
 
   // --- Conversiones de coordenadas --------------------------------------
@@ -475,6 +510,29 @@ export class EditorCanvas {
       if (this.mapEditMode) return; // Modo mapa: atajos del grafo suspendidos.
       if (evt.ctrlKey || evt.metaKey) return; // Undo/Redo lo gestiona main.js
 
+      // Edición inline: solo dígitos 0-9, Backspace, Enter y Escape.
+      if (this.labelEdit) {
+        if (/^\d$/.test(evt.key)) {
+          evt.preventDefault();
+          this.labelEdit.buffer += evt.key;
+          this._applyLabelBuffer();
+        } else if (evt.key === 'Backspace') {
+          evt.preventDefault();
+          this.labelEdit.buffer = this.labelEdit.buffer.slice(0, -1);
+          this._applyLabelBuffer();
+        } else if (evt.key === 'Enter') {
+          evt.preventDefault();
+          this.commitLabelEdit(false, true);
+        } else if (evt.key === 'Escape') {
+          evt.preventDefault();
+          this.cancelLabelEdit();
+        } else if (evt.key.length === 1) {
+          // Entradas no enteras se ignoran (no se crean etiquetas inválidas).
+          evt.preventDefault();
+        }
+        return;
+      }
+
       if (evt.code === 'Space') {
         evt.preventDefault();
         this.spaceHeld = true;
@@ -486,7 +544,7 @@ export class EditorCanvas {
       } else if (evt.key === '-' || evt.key === '_') {
         evt.preventDefault();
         this.zoomGraph(1 / 1.15);
-      } else if (evt.key === '0') {
+      } else if (evt.key === '0' && this.selectedId === null) {
         evt.preventDefault();
         this.resetGraphView();
       } else if (evt.key === '[') {
@@ -506,20 +564,6 @@ export class EditorCanvas {
       } else if (/^\d$/.test(evt.key)) {
         evt.preventDefault();
         this._startLabelEdit(evt.key);
-      } else if (/^[a-zA-Z_]$/.test(evt.key) && this.labelEdit) {
-        evt.preventDefault();
-        this.labelEdit.buffer += evt.key;
-        this._applyLabelBuffer();
-      } else if (evt.key === 'Backspace' && this.labelEdit) {
-        evt.preventDefault();
-        this.labelEdit.buffer = this.labelEdit.buffer.slice(0, -1);
-        this._applyLabelBuffer();
-      } else if (evt.key === 'Enter' && this.labelEdit) {
-        evt.preventDefault();
-        this.commitLabelEdit();
-      } else if (evt.key === 'Escape' && this.labelEdit) {
-        evt.preventDefault();
-        this.cancelLabelEdit();
       }
     });
 
@@ -637,8 +681,30 @@ export class EditorCanvas {
     const vxMap = new Map(croquis.vertices.map((v) => [v.id, v]));
     const dupVertices = duplicateSet(croquis.vertices.map((v) => v.label ?? `x${v.id}`));
     const dupNodes = duplicateSet(initialGraph.nodes.map((n) => n.label ?? `v${n.id}`));
+    const invalidLabels = findInvalidLabels(this.store.config);
+    const invalidVertexLabels = new Set(invalidLabels.vertices.map((i) => i.label));
+    const invalidNodeLabels = new Set(invalidLabels.nodes.map((i) => i.label));
+    // Duplicados y fuera de rango comparten aviso visual; se permiten mientras se renombra.
+    const warnVertices = new Set([...dupVertices, ...invalidVertexLabels]);
+    const warnNodes = new Set([...dupNodes, ...invalidNodeLabels]);
 
-    // 2. Aristas del Croquis X
+    // 2. Aristas del Croquis X. En G₀ se aplican estilo/color configurables.
+    const isGraphLayer = this.activeLayer === 'graph';
+    const xStyle = getXEdgeStyle(ui.xEdgeStyle);
+    const xGray = X_EDGE_GRAYS[ui.xEdgeColor] || X_EDGE_GRAYS[2];
+    const xEdgeAttrs = isGraphLayer
+      ? {
+        stroke: xGray.hex,
+        'stroke-width': xStyle.width,
+        'stroke-dasharray': xStyle.dash,
+        opacity: 0.7,
+      }
+      : {
+        stroke: '#94a3b8',
+        'stroke-width': 4,
+        'stroke-dasharray': 'none',
+        opacity: 0.85,
+      };
     const xEdgesGroup = el('g');
     for (const [uId, vId] of croquis.edges) {
       const u = vxMap.get(uId);
@@ -650,10 +716,7 @@ export class EditorCanvas {
           y1: u.y,
           x2: v.x,
           y2: v.y,
-          stroke: this.activeLayer === 'croquis' ? '#94a3b8' : '#475569',
-          'stroke-width': this.activeLayer === 'croquis' ? 4 : 2.5,
-          'stroke-dasharray': this.activeLayer === 'croquis' ? 'none' : '6 5',
-          opacity: this.activeLayer === 'croquis' ? 0.85 : 0.55,
+          ...xEdgeAttrs,
           'data-kind': 'x-edge',
           'data-pair': `${uId}-${vId}`,
           style: 'cursor:pointer',
@@ -725,7 +788,7 @@ export class EditorCanvas {
       const label = vx.label ?? `x${vx.id}`;
       const isSelected = this.selectedKind === 'vertex' && this.selectedId === vx.id;
       const isEditing = this.labelEdit?.kind === 'vertex' && this.labelEdit.id === vx.id;
-      const collision = dupVertices.has(label);
+      const warning = warnVertices.has(label);
 
       const g = el('g', {
         transform: `translate(${vx.x}, ${vx.y})`,
@@ -739,9 +802,9 @@ export class EditorCanvas {
         el('circle', {
           r: outerR,
           fill: this.activeLayer === 'croquis' ? col.hex : 'rgba(15, 23, 42, 0.75)',
-          stroke: isSelected ? '#38bdf8' : collision ? '#ef4444' : col.hex,
-          'stroke-width': isSelected ? 5 : collision ? 5 : 4.5,
-          'stroke-dasharray': collision ? '5 3' : 'none',
+          stroke: isSelected ? '#38bdf8' : warning ? '#ef4444' : col.hex,
+          'stroke-width': isSelected ? 5 : warning ? 5 : 4.5,
+          'stroke-dasharray': warning ? '5 3' : 'none',
         })
       );
 
@@ -749,12 +812,13 @@ export class EditorCanvas {
         const txt = el('text', {
           'text-anchor': 'middle',
           'dominant-baseline': 'central',
-          fill: collision ? '#fecaca' : col.text,
+          fill: warning ? '#fecaca' : col.text,
           'font-size': 14,
           'font-weight': 800,
         });
         txt.textContent = isEditing ? `${this.labelEdit.buffer}▌` : label;
         g.appendChild(txt);
+        if (warning) appendWarningBadge(g, outerR * 0.7, -outerR * 0.7);
       } else {
         const dx = vx.x - cx;
         const dy = vx.y - cy;
@@ -769,9 +833,9 @@ export class EditorCanvas {
             height: 20,
             rx: 10,
             fill: '#0d0f14',
-            stroke: collision ? '#ef4444' : col.hex,
-            'stroke-width': collision ? 2.5 : 1.5,
-            'stroke-dasharray': collision ? '4 2' : 'none',
+            stroke: warning ? '#ef4444' : col.hex,
+            'stroke-width': warning ? 2.5 : 1.5,
+            'stroke-dasharray': warning ? '4 2' : 'none',
           })
         );
         const txt = el('text', {
@@ -779,12 +843,13 @@ export class EditorCanvas {
           y: oy + 1,
           'text-anchor': 'middle',
           'dominant-baseline': 'central',
-          fill: collision ? '#fca5a5' : '#f3f4f6',
+          fill: warning ? '#fca5a5' : '#f3f4f6',
           'font-size': 11,
           'font-weight': 700,
         });
         txt.textContent = isEditing ? `${this.labelEdit.buffer}▌` : label;
         g.appendChild(txt);
+        if (warning) appendWarningBadge(g, ox + 20, oy - 10);
       }
       xNodesGroup.appendChild(g);
     }
@@ -800,7 +865,7 @@ export class EditorCanvas {
         const label = nd.label ?? `v${nd.id}`;
         const isSelected = this.selectedKind === 'node' && this.selectedId === nd.id;
         const isEditing = this.labelEdit?.kind === 'node' && this.labelEdit.id === nd.id;
-        const collision = dupNodes.has(label);
+        const warning = warnNodes.has(label);
 
         const g = el('g', {
           transform: `translate(${vx.x}, ${vx.y})`,
@@ -825,20 +890,21 @@ export class EditorCanvas {
           el('circle', {
             r: 20,
             fill: col.hex,
-            stroke: collision ? '#ef4444' : isSelected ? '#38bdf8' : '#0f172a',
-            'stroke-width': collision ? 4.5 : isSelected ? 4 : 2.5,
-            'stroke-dasharray': collision ? '5 3' : 'none',
+            stroke: warning ? '#ef4444' : isSelected ? '#38bdf8' : '#0f172a',
+            'stroke-width': warning ? 4.5 : isSelected ? 4 : 2.5,
+            'stroke-dasharray': warning ? '5 3' : 'none',
           })
         );
         const txt = el('text', {
           'text-anchor': 'middle',
           'dominant-baseline': 'central',
-          fill: collision ? '#fecaca' : col.text,
+          fill: warning ? '#fecaca' : col.text,
           'font-size': 13,
           'font-weight': 800,
         });
         txt.textContent = isEditing ? `${this.labelEdit.buffer}▌` : label;
         g.appendChild(txt);
+        if (warning) appendWarningBadge(g, 16, -16);
         gNodesGroup.appendChild(g);
       }
       viewport.appendChild(gNodesGroup);

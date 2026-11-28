@@ -1,21 +1,46 @@
 import { COLOR_PALETTE } from '../state/configStore.js';
-import { mathToHtml } from './katexHelper.js';
+
+/** Modos del eje Y de la gráfica de frecuencias (compartido con main.js). */
+export const COLOR_Y_AXIS_MODES = {
+  relative: {
+    label: 'Relativa [0:1]',
+    hint: 'Proporción en [0, 1]',
+    max: () => 1,
+    interval: 0.25,
+    format: (v) => Number(v).toFixed(2),
+  },
+  absolute: {
+    label: 'Absoluta [0:n]',
+    hint: 'Nodos en [0, n] · ticks enteros',
+    max: (n) => Math.max(1, n),
+    interval: 1,
+    format: (v) => String(Math.round(v)),
+  },
+  percentage: {
+    label: 'Porcentaje [0:100%]',
+    hint: 'Porcentaje en [0, 100%]',
+    max: () => 100,
+    interval: 25,
+    format: (v) => `${Math.round(v)}%`,
+  },
+};
 
 /**
  * Panel derecho (Pestaña 1): Gráficas interactivas sincronizadas con ECharts
  * (con respaldo nativo en Canvas 2D si no hay internet).
  */
 export class ChartsPanel {
-  constructor(edgesChartEl, colorsChartEl, stationaryEl, onJumpToStep) {
+  constructor(edgesChartEl, colorsChartEl, onJumpToStep) {
     this.edgesEl = edgesChartEl;
     this.colorsEl = colorsChartEl;
-    this.stationaryEl = stationaryEl;
     this.onJumpToStep = onJumpToStep;
 
     this.edgesChart = null;
     this.colorsChart = null;
     this.lastEngineRef = null;
     this.lastTotalSteps = -1;
+    this.lastVisibleLength = -1;
+    this.lastYMode = null;
 
     window.addEventListener('resize', () => {
       if (this.edgesChart) this.edgesChart.resize();
@@ -30,23 +55,71 @@ export class ChartsPanel {
 
   render(engine, playbackState) {
     if (!engine) return;
-    const series = engine.getMetricsSeries();
-    const currentT = playbackState.currentStep;
+    const full = engine.getMetricsSeries();
+    const mode = COLOR_Y_AXIS_MODES[playbackState.colorYAxisMode]
+      ? playbackState.colorYAxisMode
+      : 'relative';
+    const axis = {
+      max: COLOR_Y_AXIS_MODES[mode].max(engine.n),
+      interval: COLOR_Y_AXIS_MODES[mode].interval,
+      format: COLOR_Y_AXIS_MODES[mode].format,
+    };
 
-    this._renderStationaryCard(engine, series, currentT);
+    // Durante la reproducción inicial (o el tramo añadido) solo se dibuja lo revelado.
+    const visibleLen = this._visibleLength(full, playbackState.revealedStep);
+    const visible = {
+      steps: full.steps.slice(0, visibleLen),
+      edgeCounts: full.edgeCounts.slice(0, visibleLen),
+      colorSeries: full.colorSeries.map((arr) => arr.slice(0, visibleLen)),
+      colorCountsSeries: full.colorCountsSeries.map((arr) => arr.slice(0, visibleLen)),
+      maxPossibleEdges: full.maxPossibleEdges,
+    };
+    const colorData = this._colorDataForMode(visible, mode);
+    const currentT = Math.max(0, Math.min(playbackState.currentStep, full.steps.length - 1));
 
     if (typeof window !== 'undefined' && window.echarts) {
-      this._renderECharts(engine, series, currentT);
+      this._renderECharts(engine, visible, colorData, currentT, axis, mode);
     } else {
-      this._renderFallbackCanvas(this.edgesEl, series.edgeCounts, series.maxPossibleEdges, currentT, ['#f43f5e'], true);
+      const edgeAxis = {
+        max: Math.max(1, visible.maxPossibleEdges),
+        interval: Math.max(1, Math.ceil(visible.maxPossibleEdges / 5)),
+        format: (v) => String(Math.round(v)),
+      };
+      this._renderFallbackCanvas(
+        this.edgesEl, visible.edgeCounts, edgeAxis, visible.steps.length,
+        currentT, ['#f43f5e'], true
+      );
       const cPalette = Array.from({ length: engine.numColors }, (_, i) => COLOR_PALETTE[i].hex);
-      this._renderFallbackCanvas(this.colorsEl, series.colorSeries, 1, currentT, cPalette, false);
+      this._renderFallbackCanvas(
+        this.colorsEl, colorData, axis, visible.steps.length, currentT, cPalette, false
+      );
     }
+
+    this.lastVisibleLength = visibleLen;
   }
 
-  _renderECharts(engine, series, currentT) {
+  _visibleLength(series, revealedStep) {
+    const fullLen = series.steps.length;
+    if (revealedStep === null || revealedStep === undefined) return fullLen;
+    return Math.max(1, Math.min(fullLen, revealedStep + 1));
+  }
+
+  _colorDataForMode(series, mode) {
+    if (mode === 'absolute') return series.colorCountsSeries;
+    if (mode === 'percentage') {
+      return series.colorSeries.map((arr) => arr.map((v) => Number((v * 100).toFixed(2))));
+    }
+    return series.colorSeries;
+  }
+
+  _renderECharts(engine, series, colorData, currentT, colorAxis, mode) {
+    const totalSteps = engine.getTotalSteps();
     const needsRebuild =
-      this.lastEngineRef !== engine || this.lastTotalSteps !== engine.getTotalSteps();
+      this.lastEngineRef !== engine ||
+      this.lastTotalSteps !== totalSteps ||
+      this.lastYMode !== mode ||
+      this.lastVisibleLength < 0 ||
+      series.steps.length < this.lastVisibleLength;
 
     if (!this.edgesChart) {
       this.edgesChart = window.echarts.init(this.edgesEl);
@@ -93,8 +166,10 @@ export class ChartsPanel {
 
     if (needsRebuild) {
       this.lastEngineRef = engine;
-      this.lastTotalSteps = engine.getTotalSteps();
+      this.lastTotalSteps = totalSteps;
+      this.lastYMode = mode;
 
+      const edgeInterval = Math.max(1, Math.ceil(series.maxPossibleEdges / 5));
       this.edgesChart.setOption({
         backgroundColor: 'transparent',
         animation: false,
@@ -116,6 +191,7 @@ export class ChartsPanel {
           type: 'value',
           min: 0,
           max: Math.max(1, series.maxPossibleEdges),
+          interval: edgeInterval,
           minInterval: 1,
           splitLine: { lineStyle: { color: '#242b3d' } },
           axisLabel: { color: '#94a3b8', fontSize: 12 },
@@ -134,7 +210,7 @@ export class ChartsPanel {
         ],
       }, true);
 
-      const colorSeriesCfg = series.colorSeries.map((dataArr, idx) => {
+      const colorSeriesCfg = colorData.map((dataArr, idx) => {
         const col = COLOR_PALETTE[idx] || COLOR_PALETTE[0];
         return {
           name: col.short,
@@ -174,55 +250,58 @@ export class ChartsPanel {
         yAxis: {
           type: 'value',
           min: 0,
-          max: 1,
-          interval: 0.25,
+          max: colorAxis.max,
+          interval: colorAxis.interval,
           splitLine: { lineStyle: { color: '#242b3d' } },
-          axisLabel: { color: '#94a3b8', fontSize: 12 },
+          axisLabel: { color: '#94a3b8', fontSize: 12, formatter: colorAxis.format },
         },
         series: colorSeriesCfg,
       }, true);
     } else {
-      // Solo mover el playhead sin perder el zoom del usuario
-      this.edgesChart.setOption({ series: [{ markLine: markLineObj }] });
-      this.colorsChart.setOption({ series: [{ markLine: markLineObj }] });
+      // Revelación progresiva: amplía la serie sin perder zoom ni interacción.
+      this.edgesChart.setOption({
+        xAxis: { data: series.steps },
+        series: [{ data: series.edgeCounts, markLine: markLineObj }],
+      });
+      this.colorsChart.setOption({
+        xAxis: { data: series.steps },
+        series: colorData.map((dataArr, idx) => ({
+          data: dataArr,
+          ...(idx === 0 ? { markLine: markLineObj } : {}),
+        })),
+      });
     }
   }
 
-  _renderStationaryCard(engine, series, currentT) {
-    const frame = engine.getFrame(currentT);
-    const estChips = series.avgColorFreqs
-      .map((val, idx) => {
-        const col = COLOR_PALETTE[idx] || COLOR_PALETTE[0];
-        return `<span class="legend-item"><span class="swatch-dot" style="background:${col.hex}"></span><strong>${col.short}:</strong> <span class="mono-num">${(val * 100).toFixed(1)}%</span></span>`;
-      })
-      .join('');
-
-    this.stationaryEl.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-        <span style="font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#fda4af;">
-          Estimación empírica de ${mathToHtml('\\pi^*')} (desde t = ${series.burnInStart} hasta ${engine.getTotalSteps()})
-        </span>
-        <span class="mono-num" style="font-size:13px; color:var(--text-secondary);">
-          Prom. |E(G)|: <strong>${series.avgEdges.toFixed(2)}</strong> · Actual: <strong>${frame.metrics.edgeCount}</strong>
-        </span>
-      </div>
-      <div class="legend-group" style="font-size:13px;">${estChips}</div>
-    `;
-  }
-
-  _renderFallbackCanvas(container, dataOrMulti, yMax, currentT, colors, isSingle) {
+  _renderFallbackCanvas(container, dataOrMulti, axis, pointCount, currentT, colors, isSingle) {
     container.innerHTML = '';
     const canvas = document.createElement('canvas');
     canvas.width = container.clientWidth || 460;
     canvas.height = container.clientHeight || 165;
     container.appendChild(canvas);
     const ctx = canvas.getContext('2d');
-    const pad = { l: 36, r: 12, t: 12, b: 22 };
+    const pad = { l: 42, r: 12, t: 12, b: 22 };
     const w = canvas.width - pad.l - pad.r;
     const h = canvas.height - pad.t - pad.b;
 
     const multi = isSingle ? [dataOrMulti] : dataOrMulti;
-    const total = Math.max(1, multi[0].length - 1);
+    const total = Math.max(1, pointCount - 1);
+
+    ctx.font = '10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let v = 0; v <= axis.max + 1e-9; v += axis.interval) {
+      const y = pad.t + h - (v / axis.max) * h;
+      if (v > 0) {
+        ctx.beginPath();
+        ctx.strokeStyle = '#1c2230';
+        ctx.moveTo(pad.l, y);
+        ctx.lineTo(pad.l + w, y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(axis.format(v), pad.l - 5, y);
+    }
 
     ctx.strokeStyle = '#242b3d';
     ctx.strokeRect(pad.l, pad.t, w, h);
@@ -233,14 +312,14 @@ export class ChartsPanel {
       ctx.lineWidth = 2;
       arr.forEach((val, i) => {
         const x = pad.l + (i / total) * w;
-        const y = pad.t + h - (val / Math.max(1e-6, yMax)) * h;
+        const y = pad.t + h - (val / axis.max) * h;
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
       ctx.stroke();
     });
 
-    const px = pad.l + (currentT / total) * w;
+    const px = pad.l + (Math.min(currentT, total) / total) * w;
     ctx.beginPath();
     ctx.setLineDash([4, 4]);
     ctx.strokeStyle = '#ef4444';

@@ -11,6 +11,13 @@ export class PlaybackStore {
       viewLayer: 'graph', // 'graph' | 'croquis'
       activeTab: 'charts', // 'charts' | 'inspector'
       selectedNodeId: 0,
+      // null = todas las muestras ya reveladas; número = gráficas visibles hasta ese t.
+      revealedStep: null,
+      colorYAxisMode: 'relative', // 'relative' | 'absolute' | 'percentage'
+      estimatorMode: 'colors', // 'colors' | 'majority' | 'alignment'
+      estimatorWindow: 'cumulative', // 'cumulative' | 'window'
+      estimatorFrom: 0,
+      estimatorTo: 0,
     };
     this.timerId = null;
     this.listeners = new Set();
@@ -25,17 +32,39 @@ export class PlaybackStore {
     for (const fn of this.listeners) fn(this.state);
   }
 
-  reset(maxStep, selectedNodeId = 0) {
+  reset(maxStep, selectedNodeId = 0, { reveal = false } = {}) {
     this.pause();
     this.state.currentStep = 0;
     this.state.maxStep = maxStep;
     this.state.subPhase = 'plus';
     this.state.selectedNodeId = selectedNodeId;
+    this.state.revealedStep = reveal && maxStep > 0 ? 0 : null;
+    this.state.estimatorFrom = 0;
+    this.state.estimatorTo = maxStep;
     this.notify();
   }
 
-  updateMaxStep(maxStep) {
+  /**
+   * Al anexar pasos se puede animar solo el nuevo tramo (revealFrom) o mostrar
+   * toda la serie (revealAll / ninguna opción).
+   */
+  updateMaxStep(maxStep, { revealFrom = null, revealAll = false } = {}) {
+    const oldMax = this.state.maxStep;
     this.state.maxStep = maxStep;
+    if (revealFrom !== null && maxStep > oldMax) {
+      this.state.revealedStep = Math.max(0, Math.min(oldMax, revealFrom));
+    } else if (revealAll) {
+      this.state.revealedStep = null;
+    } else if (this.state.revealedStep !== null && this.state.revealedStep >= maxStep) {
+      this.state.revealedStep = null;
+    }
+    // La ventana del estimador sigue al final de la trayectoria si estaba completa.
+    const windowWasFull = this.state.estimatorTo >= oldMax;
+    this.state.estimatorFrom = Math.min(this.state.estimatorFrom, maxStep);
+    this.state.estimatorTo = windowWasFull
+      ? maxStep
+      : Math.min(this.state.estimatorTo, maxStep);
+    this.state.estimatorFrom = Math.min(this.state.estimatorFrom, this.state.estimatorTo);
     this.notify();
   }
 
@@ -44,12 +73,53 @@ export class PlaybackStore {
     if (this.state.currentStep === 0 && this.state.subPhase === 'minus') {
       this.state.subPhase = 'plus';
     }
+    if (Object.prototype.hasOwnProperty.call(partial, 'currentStep')) {
+      this._advanceReveal(this.state.currentStep);
+    }
     this.notify();
+  }
+
+  /** Opciones del estimador: enteros en [0, maxStep] y siempre desde <= hasta. */
+  setEstimator(partial) {
+    const max = this.state.maxStep;
+    const clampStep = (value, fallback) => {
+      const num = Math.round(Number(value));
+      return Number.isFinite(num) ? Math.max(0, Math.min(max, num)) : fallback;
+    };
+    let from = clampStep(
+      partial.estimatorFrom ?? this.state.estimatorFrom,
+      this.state.estimatorFrom
+    );
+    let to = clampStep(
+      partial.estimatorTo ?? this.state.estimatorTo,
+      this.state.estimatorTo
+    );
+
+    if (from > to) {
+      if (partial.estimatorFrom !== undefined && partial.estimatorTo === undefined) {
+        to = from;
+      } else if (partial.estimatorTo !== undefined && partial.estimatorFrom === undefined) {
+        from = to;
+      } else {
+        [from, to] = [to, from];
+      }
+    }
+
+    Object.assign(this.state, partial, { estimatorFrom: from, estimatorTo: to });
+    this.notify();
+  }
+
+  /** Las gráficas nunca retroceden: solo revelan muestras nuevas. */
+  _advanceReveal(step) {
+    if (this.state.revealedStep === null) return;
+    this.state.revealedStep = Math.max(this.state.revealedStep, step);
+    if (this.state.revealedStep >= this.state.maxStep) this.state.revealedStep = null;
   }
 
   jumpTo(t, subPhase = null) {
     const clamped = Math.max(0, Math.min(this.state.maxStep, Number(t)));
     this.state.currentStep = clamped;
+    this._advanceReveal(clamped);
     if (subPhase) {
       this.state.subPhase = clamped === 0 ? 'plus' : subPhase;
     } else if (clamped === 0) {
@@ -63,6 +133,7 @@ export class PlaybackStore {
       if (this.state.subPhase === 'plus') {
         if (this.state.currentStep < this.state.maxStep) {
           this.state.currentStep += 1;
+          this._advanceReveal(this.state.currentStep);
           this.state.subPhase = 'minus';
         } else {
           this.pause();
@@ -73,6 +144,7 @@ export class PlaybackStore {
     } else {
       const next = Math.min(this.state.maxStep, this.state.currentStep + delta);
       this.state.currentStep = next;
+      this._advanceReveal(next);
       this.state.subPhase = 'plus';
       if (next >= this.state.maxStep) this.pause();
     }

@@ -1,4 +1,4 @@
-import { COLOR_PALETTE } from '../state/configStore.js';
+import { COLOR_PALETTE, X_EDGE_GRAYS, getXEdgeStyle } from '../state/configStore.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -55,7 +55,10 @@ export class SimCanvas {
     const cx = verts.reduce((s, v) => s + v.x, 0) / Math.max(1, verts.length);
     const cy = verts.reduce((s, v) => s + v.y, 0) / Math.max(1, verts.length);
 
-    // 2. Aristas del Croquis X (fondo)
+    // 2. Aristas del Croquis X (fondo): mismo estilo/color configurado en G₀.
+    const xStyle = getXEdgeStyle(ui.xEdgeStyle);
+    const xGray = X_EDGE_GRAYS[ui.xEdgeColor] || X_EDGE_GRAYS[2];
+    const isCroquisView = playbackState.viewLayer === 'croquis';
     const xEdgesGroup = el('g');
     for (const [uId, vId] of croquis.edges) {
       const uIdx = engine.xIndexById.get(uId);
@@ -69,10 +72,10 @@ export class SimCanvas {
           y1: u.y,
           x2: v.x,
           y2: v.y,
-          stroke: playbackState.viewLayer === 'croquis' ? '#cbd5e1' : '#475569',
-          'stroke-width': playbackState.viewLayer === 'croquis' ? 4 : 2.5,
-          'stroke-dasharray': playbackState.viewLayer === 'croquis' ? 'none' : '6 6',
-          opacity: playbackState.viewLayer === 'croquis' ? 0.9 : 0.45,
+          stroke: xGray.hex,
+          'stroke-width': xStyle.width,
+          'stroke-dasharray': xStyle.dash,
+          opacity: isCroquisView ? 0.8 : 0.45,
         })
       );
     }
