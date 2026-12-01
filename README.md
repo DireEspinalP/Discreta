@@ -64,3 +64,5 @@ Con `▶ Generar Trayectoria` a velocidad mayor que cero, las gráficas de `|E(G
 En `Gráficas de Evolución`, el selector **Eje Y** de la gráfica de colores ofrece **Relativa [0:1]** (por defecto), **Absoluta [0:n]** (ticks enteros) y **Porcentaje [0:100%]**; el cambio se aplica sin regenerar la trayectoria.
 
 La tarjeta **Estimación empírica de π** muestra ahora un bar chart con el conmutador **Acumulada | Ventana**. **Acumulada** promedia las frecuencias relativas sobre `[0, currentStep]`; **Ventana** usa los campos *Desde* y *Hasta*, limitados a `[0, maxStep]` y ordenados automáticamente. El desplegable **Distribución** ofrece **Colores** (frecuencias por `Cᵢ`), **Mayoría electoral** (mayorías estrictas `C₁…C_c`, empates binarios maximales, equipartición y `Otro`) y **Alineación territorial** (distribución de cuántos `v` coinciden con el color territorial de `p_t(v)`, bins `0…n`). Las barras usan los colores de las clases o gradientes para empates y equipartición; la opción sin ECharts dibuja el mismo gráfico en Canvas.
+
+# Discreta
